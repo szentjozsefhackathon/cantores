@@ -1,0 +1,14 @@
+# Local tool image for marker-pdf.sh: turns a Direktórium PDF into the paginated
+# markdown that direktorium-claude.sh splits into days. Not part of production.
+#
+#   docker build -f Dockerfile.marker -t marker-cli:latest .
+#
+# CPU-only torch keeps the image a few GB smaller than the default CUDA build.
+# The layout models are downloaded on first run into /root/.cache, which
+# marker-pdf.sh keeps in the marker-models volume.
+FROM python:3.12-slim
+
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir marker-pdf
+
+ENTRYPOINT ["marker_single"]

@@ -3,11 +3,12 @@
 namespace App\Livewire\Pages\Admin;
 
 use App\Enums\DirektoriumProcessingStatus;
-use App\Jobs\ProcessDirektoriumJob;
 use App\Models\DirektoriumEdition;
+use App\Services\DirektoriumEntryImporter;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -24,6 +25,12 @@ class DirektoriumEditions extends Component
     public string $sourceUrl = '';
 
     public int $uploadYear;
+
+    public ?int $importEditionId = null;
+
+    public $entriesFile = null;
+
+    public ?int $importedCount = null;
 
     public function mount(): void
     {
@@ -55,38 +62,25 @@ class DirektoriumEditions extends Component
         $this->js('window.location.reload()');
     }
 
-    public function process(int $editionId, int $startPage = 1, ?int $endPage = null): void
+    public function importEntries(DirektoriumEntryImporter $importer): void
     {
         $this->authorize('system.maintain');
 
-        $edition = DirektoriumEdition::findOrFail($editionId);
-
-        $edition->update([
-            'processing_status' => DirektoriumProcessingStatus::Pending,
-            'processed_pages' => 0,
-            'processing_error' => null,
-            'processing_started_at' => null,
-            'processing_completed_at' => null,
+        $this->validate([
+            'importEditionId' => ['required', 'integer', 'exists:direktorium_editions,id'],
+            'entriesFile' => ['required', 'file', 'extensions:json', 'max:20480'],
         ]);
 
-        ProcessDirektoriumJob::dispatch($edition, $startPage, $endPage);
-    }
+        $payload = json_decode(file_get_contents($this->entriesFile->getRealPath()), true);
 
-    public function markAsFailed(int $editionId): void
-    {
-        $this->authorize('system.maintain');
-
-        $edition = DirektoriumEdition::findOrFail($editionId);
-
-        if ($edition->processing_status !== DirektoriumProcessingStatus::Processing) {
-            return;
+        if (! is_array($payload)) {
+            throw ValidationException::withMessages(['entriesFile' => 'A fájl nem érvényes JSON.']);
         }
 
-        $edition->update([
-            'processing_status' => DirektoriumProcessingStatus::Failed,
-            'processing_error' => 'A feldolgozást kézzel leállítottad, mert a job beragadt.',
-            'processing_completed_at' => now(),
-        ]);
+        $count = $importer->import(DirektoriumEdition::findOrFail($this->importEditionId), $payload);
+
+        $this->entriesFile = null;
+        $this->importedCount = $count;
     }
 
     public function updateSourceUrl(int $editionId, string $url): void

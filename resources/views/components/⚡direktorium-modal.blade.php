@@ -17,6 +17,8 @@ new class extends Component
 
     public ?string $currentEditionSourceUrl = null;
 
+    public bool $hasCompletedEdition = false;
+
     public function mount(): void
     {
         $this->entries = collect();
@@ -29,16 +31,28 @@ new class extends Component
         $this->loadEntries();
     }
 
+    /**
+     * Each Direktórium covers its own stretch of the calendar and the editions overlap around
+     * Advent, so the edition is chosen per date: the active one when it has the day, otherwise
+     * the newest completed edition that does. Its PDF is the one the page links point into.
+     */
     private function loadEntries(): void
     {
         $edition = DirektoriumEdition::query()
-            ->where('is_current', true)
             ->where('processing_status', DirektoriumProcessingStatus::Completed)
+            ->whereHas('entries', fn ($query) => $query->forDate($this->date))
+            ->orderByDesc('is_current')
+            ->orderByDesc('year')
             ->first();
+
+        $this->hasCompletedEdition = $edition !== null || DirektoriumEdition::query()
+            ->where('processing_status', DirektoriumProcessingStatus::Completed)
+            ->exists();
 
         if (! $edition) {
             $this->entries = collect();
             $this->currentEditionId = null;
+            $this->currentEditionSourceUrl = null;
 
             return;
         }
@@ -78,7 +92,7 @@ new class extends Component
             <flux:callout color="zinc" icon="information-circle">
                 <flux:callout.heading>Nincs adat erre a napra</flux:callout.heading>
                 <flux:callout.text>
-                    @if (!$currentEditionId)
+                    @if (! $hasCompletedEdition)
                         Még nincs feldolgozott Direktórium-kiadás. Kérd meg az adminisztrátort, hogy töltse fel.
                     @else
                         Erre a napra nem találtunk bejegyzést a Direktóriumban.

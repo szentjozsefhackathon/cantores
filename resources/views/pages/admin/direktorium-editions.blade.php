@@ -1,5 +1,5 @@
 @php use App\Enums\DirektoriumProcessingStatus; @endphp
-<x-pages::admin.layout :heading="__('Direktórium')" :subheading="__('PDF feltöltés és AI feldolgozás')">
+<x-pages::admin.layout :heading="__('Direktórium')" :subheading="__('Markdown feltöltés és napokra bontás Claude Code-dal')">
     <div class="space-y-8">
         <div class="flex justify-end">
             <flux:button variant="ghost" icon="table-cells" :href="route('admin.direktorium.entries')" wire:navigate>
@@ -14,11 +14,11 @@
             </div>
 
             <ol class="list-decimal space-y-2 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-                <li>Először alakítsd át a PDF-et Markdownná a <code class="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">marker-pdf.sh</code> script segítségével.</li>
-                <li>Töltsd fel a létrejött <code class="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">.md</code> fájlt az alábbi űrlapon.</li>
-                <li>Az első és utolsó oldalszám megadásával indíts feldolgozást, először kisebb szakaszon.</li>
-                <li>Ha az eredmény rendben van, adj hozzá több oldalt és futtasd újra a feldolgozást.</li>
-                <li>Ha valami félremegy, állíts be másik kezdő és záró oldalt, majd csak azt a szakaszt dolgozd fel újra. Ez különösen a húsvéti napok körül lehet hasznos.</li>
+                <li>Alakítsd át a PDF-et Markdownná a <code class="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">marker-pdf.sh</code> script segítségével.</li>
+                <li>Töltsd fel a létrejött <code class="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">.md</code> fájlt az alábbi űrlapon (a kiadás ezzel jön létre).</li>
+                <li>A saját gépeden bontsd napokra Claude Code-dal: <code class="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">./direktorium-claude.sh direktorium.md {év} [első oldal] [utolsó oldal]</code>. Először kisebb szakaszon próbáld ki.</li>
+                <li>Töltsd fel a létrejött <code class="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">entries.json</code> fájlt a „Bejegyzések importálása” űrlapon.</li>
+                <li>Ha egy szakasz félremegy (pl. a húsvéti napok körül), futtasd újra csak azt az oldaltartományt, és importáld újra: csak az abban szereplő napok közti bejegyzések cserélődnek.</li>
             </ol>
         </flux:card>
 
@@ -65,6 +65,42 @@
             </form>
         </flux:card>
 
+        {{-- Import entries generated offline with Claude Code --}}
+        @if ($editions->isNotEmpty())
+            <flux:card class="space-y-4">
+                <flux:heading size="md">Bejegyzések importálása</flux:heading>
+
+                <form wire:submit="importEntries" class="space-y-4">
+                    <div class="flex flex-wrap items-end gap-4">
+                        <flux:field>
+                            <flux:label>Kiadás</flux:label>
+                            <flux:select wire:model="importEditionId" placeholder="Válassz kiadást..." class="w-48">
+                                @foreach ($editions as $edition)
+                                    <flux:select.option value="{{ $edition->id }}">{{ $edition->year }}. évi kiadás</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                            <flux:error name="importEditionId" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>entries.json</flux:label>
+                            <flux:input type="file" wire:model="entriesFile" accept=".json" />
+                            <flux:error name="entriesFile" />
+                        </flux:field>
+
+                        <flux:button type="submit" variant="primary" icon="arrow-up-tray" wire:loading.attr="disabled">
+                            <span wire:loading.remove wire:target="importEntries">Importálás</span>
+                            <span wire:loading wire:target="importEntries">Importálás...</span>
+                        </flux:button>
+                    </div>
+
+                    @if ($importedCount !== null)
+                        <flux:text class="text-sm text-green-700 dark:text-green-400">{{ $importedCount }} nap importálva.</flux:text>
+                    @endif
+                </form>
+            </flux:card>
+        @endif
+
         {{-- Editions list --}}
         @if ($editions->isEmpty())
             <flux:callout color="zinc">
@@ -85,7 +121,7 @@
                             DirektoriumProcessingStatus::Completed => 'Kész',
                             DirektoriumProcessingStatus::Processing => 'Feldolgozás alatt...',
                             DirektoriumProcessingStatus::Failed => 'Hiba',
-                            default => 'Várakozik',
+                            default => 'Importra vár',
                         };
                     @endphp
 
@@ -123,21 +159,6 @@
                                     </flux:text>
                                 @endif
 
-                                @if ($edition->processing_status === DirektoriumProcessingStatus::Processing)
-                                    <div class="space-y-1">
-                                        <flux:text class="text-sm">
-                                            {{ $edition->processed_pages }} / {{ $edition->total_pages ?? '?' }} oldal feldolgozva
-                                            ({{ $edition->processingProgressPercent() }}%)
-                                        </flux:text>
-                                        <div class="w-full bg-neutral-200 dark:bg-neutral-700 rounded-full h-2">
-                                            <div
-                                                class="bg-blue-500 h-2 rounded-full transition-all"
-                                                style="width: {{ $edition->processingProgressPercent() }}%">
-                                            </div>
-                                        </div>
-                                    </div>
-                                @endif
-
                                 @if ($edition->processing_status === DirektoriumProcessingStatus::Failed && $edition->processing_error)
                                     <flux:text class="text-sm text-red-600 dark:text-red-400">
                                         Hiba: {{ Str::limit($edition->processing_error, 200) }}
@@ -146,39 +167,6 @@
                             </div>
 
                             <div class="flex flex-wrap gap-2">
-                                @if (in_array($edition->processing_status, [DirektoriumProcessingStatus::Pending, DirektoriumProcessingStatus::Failed, DirektoriumProcessingStatus::Completed]))
-                                    <div
-                                        x-data="{
-                                            start: 1,
-                                            end: '',
-                                            confirmMessage: @js($edition->processing_status === DirektoriumProcessingStatus::Completed
-                                                ? 'Újrafeldolgozod a megadott oldalakat? Ez API-költséggel jár.'
-                                                : 'Elindítod az AI feldolgozást? Ez eltarthat néhány percig és API-költséggel jár.')
-                                        }"
-                                        class="flex flex-wrap items-center gap-2">
-                                        <flux:input type="number" x-model="start" min="1" placeholder="Kezdő oldal" class="w-28" size="sm" />
-                                        <flux:input type="number" x-model="end" min="1" placeholder="Utolsó oldal" class="w-28" size="sm" />
-                                        <flux:button
-                                            x-on:click="if (window.confirm(confirmMessage)) { $wire.process({{ $edition->id }}, Number(start), end || null) }"
-                                            variant="{{ $edition->processing_status === DirektoriumProcessingStatus::Completed ? 'ghost' : 'primary' }}"
-                                            size="sm"
-                                            icon="{{ $edition->processing_status === DirektoriumProcessingStatus::Completed ? 'arrow-path' : 'cpu-chip' }}">
-                                            {{ $edition->processing_status === DirektoriumProcessingStatus::Completed ? 'Újrafeldolgozás' : 'Feldolgozás indítása' }}
-                                        </flux:button>
-                                    </div>
-                                @endif
-
-                                @if ($edition->processing_status === DirektoriumProcessingStatus::Processing)
-                                    <flux:button
-                                        wire:click="markAsFailed({{ $edition->id }})"
-                                        wire:confirm="A beragadt feldolgozást lezárod hibásként? Ez nem állítja le a queue workert, csak feloldja ezt a kiadást újrafeldolgozáshoz."
-                                        variant="ghost"
-                                        size="sm"
-                                        icon="x-circle">
-                                        Beragadt job lezárása
-                                    </flux:button>
-                                @endif
-
                                 @if (!$edition->is_current && $edition->processing_status === DirektoriumProcessingStatus::Completed)
                                     <flux:button
                                         wire:click="markAsCurrent({{ $edition->id }})"

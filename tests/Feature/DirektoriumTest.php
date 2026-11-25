@@ -1,14 +1,10 @@
 <?php
 
 use App\Enums\DirektoriumProcessingStatus;
-use App\Jobs\ProcessDirektoriumJob;
-use App\Livewire\Pages\Admin\DirektoriumEditions;
 use App\Livewire\Pages\Admin\DirektoriumEntries;
 use App\Models\DirektoriumEdition;
 use App\Models\DirektoriumEntry;
 use App\Models\User;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -61,155 +57,6 @@ test('mark as current deactivates other editions', function () {
 
     expect($edition1->fresh()->is_current)->toBeFalse()
         ->and($edition2->fresh()->is_current)->toBeTrue();
-});
-
-test('process direktorium job saves anthropic prompt to debug storage', function () {
-    Storage::fake('local');
-
-    $edition = DirektoriumEdition::create([
-        'year' => 2025,
-        'original_filename' => 'direktorium-2025.pdf',
-        'file_path' => 'direktorium/2025/direktorium-2025.pdf',
-        'processing_status' => 'processing',
-        'is_current' => false,
-        'total_pages' => 180,
-        'processed_pages' => 10,
-    ]);
-
-    $job = new ProcessDirektoriumJob($edition);
-    $method = new ReflectionMethod(ProcessDirektoriumJob::class, 'savePromptDebug');
-    $method->setAccessible(true);
-
-    $path = $method->invoke($job, 'test anthropic prompt', 3, 4);
-
-    Storage::disk('local')->assertExists($path);
-
-    expect($path)->toBe("direktorium/debug/edition-{$edition->id}/batch-3-4-prompt.txt")
-        ->and(Storage::disk('local')->get($path))->toBe('test anthropic prompt');
-});
-
-test('partial cleanup keeps entries updated during current run', function () {
-    $startedAt = CarbonImmutable::parse('2026-03-16 10:00:00');
-    $runUpdatedAt = $startedAt->addMinute();
-    $previousRunAt = $startedAt->subDay();
-
-    $edition = DirektoriumEdition::create([
-        'year' => 2025,
-        'original_filename' => 'direktorium-2025.pdf',
-        'file_path' => 'direktorium/2025/direktorium-2025.pdf',
-        'processing_status' => 'processing',
-        'processing_started_at' => $startedAt,
-        'is_current' => false,
-        'total_pages' => 180,
-        'processed_pages' => 88,
-    ]);
-
-    $updatedThisRun = DirektoriumEntry::create([
-        'direktorium_edition_id' => $edition->id,
-        'entry_date' => '2025-03-27',
-        'markdown_text' => 'Updated during this run',
-        'pdf_page_start' => 87,
-        'pdf_page_end' => 87,
-        'created_at' => $previousRunAt,
-        'updated_at' => $runUpdatedAt,
-    ]);
-
-    $staleInRange = DirektoriumEntry::create([
-        'direktorium_edition_id' => $edition->id,
-        'entry_date' => '2025-03-28',
-        'markdown_text' => 'Stale entry in range',
-        'pdf_page_start' => 88,
-        'pdf_page_end' => 88,
-        'created_at' => $previousRunAt,
-        'updated_at' => $previousRunAt,
-    ]);
-
-    $boundaryPage = DirektoriumEntry::create([
-        'direktorium_edition_id' => $edition->id,
-        'entry_date' => '2025-03-26',
-        'markdown_text' => 'Boundary page fragment',
-        'pdf_page_start' => 86,
-        'pdf_page_end' => 86,
-        'created_at' => $previousRunAt,
-        'updated_at' => $previousRunAt,
-    ]);
-
-    $job = new ProcessDirektoriumJob($edition, 86, 88);
-    $method = new ReflectionMethod(ProcessDirektoriumJob::class, 'deleteStaleEntries');
-    $method->setAccessible(true);
-    $method->invoke($job, 86, 88, 180);
-
-    expect(DirektoriumEntry::query()->find($updatedThisRun->id))->not->toBeNull()
-        ->and(DirektoriumEntry::query()->find($staleInRange->id))->toBeNull()
-        ->and(DirektoriumEntry::query()->find($boundaryPage->id))->not->toBeNull();
-});
-
-test('admin can manually unlock a stale direktorium processing run from the ui', function () {
-    $admin = User::factory()->create();
-    $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
-    $admin->assignRole($adminRole);
-
-    $edition = DirektoriumEdition::create([
-        'year' => 2025,
-        'original_filename' => 'direktorium-2025.pdf',
-        'file_path' => 'direktorium/2025/direktorium-2025.pdf',
-        'processing_status' => DirektoriumProcessingStatus::Processing,
-        'processing_started_at' => now()->subHour(),
-        'processed_pages' => 42,
-        'total_pages' => 180,
-        'is_current' => false,
-    ]);
-
-    Livewire::actingAs($admin)
-        ->test(DirektoriumEditions::class)
-        ->call('markAsFailed', $edition->id);
-
-    expect($edition->fresh()->processing_status)->toBe(DirektoriumProcessingStatus::Failed)
-        ->and($edition->fresh()->processing_error)->toContain('kézzel leállítottad')
-        ->and($edition->fresh()->processing_completed_at)->not->toBeNull();
-});
-
-test('admin direktorium process action asks for confirmation in the ui', function () {
-    $admin = User::factory()->create();
-    $adminRole = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
-    $admin->assignRole($adminRole);
-
-    DirektoriumEdition::create([
-        'year' => 2025,
-        'original_filename' => 'direktorium-2025.pdf',
-        'file_path' => 'direktorium/2025/direktorium-2025.pdf',
-        'processing_status' => DirektoriumProcessingStatus::Pending,
-        'processed_pages' => 0,
-        'total_pages' => 180,
-        'is_current' => false,
-    ]);
-
-    $this->actingAs($admin)
-        ->get(route('admin.direktorium'))
-        ->assertSuccessful()
-        ->assertSee('Feldolgozási menetrend')
-        ->assertSee('marker-pdf.sh')
-        ->assertSee('window.confirm(confirmMessage)', false)
-        ->assertSee('Feldolgozás indítása');
-});
-
-test('direktorium job failed hook marks stuck processing editions as failed', function () {
-    $edition = DirektoriumEdition::create([
-        'year' => 2025,
-        'original_filename' => 'direktorium-2025.pdf',
-        'file_path' => 'direktorium/2025/direktorium-2025.pdf',
-        'processing_status' => DirektoriumProcessingStatus::Processing,
-        'processing_started_at' => now()->subMinutes(10),
-        'processed_pages' => 12,
-        'total_pages' => 180,
-        'is_current' => false,
-    ]);
-
-    $job = new ProcessDirektoriumJob($edition);
-    $job->failed(new RuntimeException('Queue worker crashed'));
-
-    expect($edition->fresh()->processing_status)->toBe(DirektoriumProcessingStatus::Failed)
-        ->and($edition->fresh()->processing_error)->toBe('Queue worker crashed');
 });
 
 test('admin can browse direktorium entries in the admin table', function () {
@@ -293,4 +140,46 @@ test('non admin users cannot access direktorium entries admin page', function ()
     $this->actingAs($user)
         ->get(route('admin.direktorium.entries'))
         ->assertForbidden();
+});
+
+test('direktorium modal reads each date from the edition that covers it', function () {
+    $edition2026 = DirektoriumEdition::create([
+        'year' => 2026,
+        'original_filename' => 'direktorium-2026.md',
+        'file_path' => 'direktorium/2026/direktorium-2026.md',
+        'source_url' => 'https://example.test/DIR2026.pdf',
+        'processing_status' => DirektoriumProcessingStatus::Completed,
+        'is_current' => true,
+    ]);
+    $edition2027 = DirektoriumEdition::create([
+        'year' => 2027,
+        'original_filename' => 'direktorium-2027.md',
+        'file_path' => 'direktorium/2027/direktorium-2027.md',
+        'source_url' => 'https://example.test/DIR2027.pdf',
+        'processing_status' => DirektoriumProcessingStatus::Completed,
+        'is_current' => false,
+    ]);
+
+    DirektoriumEntry::create(['direktorium_edition_id' => $edition2026->id, 'entry_date' => '2026-11-28', 'markdown_text' => 'old edition saturday', 'pdf_page_start' => 170]);
+    DirektoriumEntry::create(['direktorium_edition_id' => $edition2026->id, 'entry_date' => '2026-11-29', 'markdown_text' => 'old edition advent', 'pdf_page_start' => 171]);
+    DirektoriumEntry::create(['direktorium_edition_id' => $edition2027->id, 'entry_date' => '2026-11-29', 'markdown_text' => 'new edition advent', 'pdf_page_start' => 20]);
+    DirektoriumEntry::create(['direktorium_edition_id' => $edition2027->id, 'entry_date' => '2026-12-08', 'markdown_text' => 'new edition immaculate', 'pdf_page_start' => 24]);
+
+    $modal = Livewire::test('direktorium-modal');
+
+    $modal->call('open', '2026-11-28')
+        ->assertSet('currentEditionId', $edition2026->id)
+        ->assertSee('https://example.test/DIR2026.pdf#page=171', false);
+
+    $modal->call('open', '2026-12-08')
+        ->assertSet('currentEditionId', $edition2027->id)
+        ->assertSee('new edition immaculate')
+        ->assertSee('https://example.test/DIR2027.pdf#page=25', false);
+
+    $modal->call('open', '2026-11-29')
+        ->assertSee('old edition advent')
+        ->assertDontSee('new edition advent');
+
+    $modal->call('open', '2027-06-01')
+        ->assertSee('Erre a napra nem találtunk bejegyzést');
 });
