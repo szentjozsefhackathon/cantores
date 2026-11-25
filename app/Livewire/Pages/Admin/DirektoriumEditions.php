@@ -36,6 +36,7 @@ class DirektoriumEditions extends Component
     {
         $this->authorize('system.maintain');
         $this->uploadYear = now()->year;
+        $this->importEditionId = DirektoriumEdition::query()->orderByDesc('year')->value('id');
     }
 
     public function uploadPdf(): void
@@ -69,6 +70,9 @@ class DirektoriumEditions extends Component
         $this->validate([
             'importEditionId' => ['required', 'integer', 'exists:direktorium_editions,id'],
             'entriesFile' => ['required', 'file', 'extensions:json', 'max:20480'],
+        ], attributes: [
+            'importEditionId' => 'kiadás',
+            'entriesFile' => 'entries.json fájl',
         ]);
 
         $payload = json_decode(file_get_contents($this->entriesFile->getRealPath()), true);

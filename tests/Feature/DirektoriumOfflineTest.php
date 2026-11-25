@@ -221,3 +221,23 @@ test('admin direktorium page explains the offline claude code workflow', functio
         ->assertSee('direktorium-claude.sh')
         ->assertSee('Bejegyzések importálása');
 });
+
+test('admin import targets the newest edition unless another is chosen', function () {
+    pendingEdition(2026);
+    $newest = pendingEdition(2027);
+
+    $file = UploadedFile::fake()->createWithContent('entries.json', json_encode([
+        'year' => 2027,
+        'total_pages' => 54,
+        'entries' => [['entry_date' => '2026-11-29', 'markdown_text' => 'advent', 'pdf_page_start' => 27, 'pdf_page_end' => null]],
+    ]));
+
+    Livewire::actingAs(directoriumAdmin())
+        ->test(DirektoriumEditions::class)
+        ->assertSet('importEditionId', $newest->id)
+        ->set('entriesFile', $file)
+        ->call('importEntries')
+        ->assertHasNoErrors();
+
+    expect($newest->entries()->count())->toBe(1);
+});

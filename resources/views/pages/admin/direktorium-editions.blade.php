@@ -74,7 +74,7 @@
                     <div class="flex flex-wrap items-end gap-4">
                         <flux:field>
                             <flux:label>Kiadás</flux:label>
-                            <flux:select wire:model="importEditionId" placeholder="Válassz kiadást..." class="w-48">
+                            <flux:select wire:model="importEditionId" class="w-48">
                                 @foreach ($editions as $edition)
                                     <flux:select.option value="{{ $edition->id }}">{{ $edition->year }}. évi kiadás</flux:select.option>
                                 @endforeach
