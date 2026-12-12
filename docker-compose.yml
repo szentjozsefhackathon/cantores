@@ -51,6 +51,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      # The cache: without it every request waits seconds on a failed lookup.
+      memcached:
+        condition: service_started
       migrator:
         condition: service_completed_successfully
   database:
