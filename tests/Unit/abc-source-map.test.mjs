@@ -74,6 +74,15 @@ test('notes, bars and syllables point at their own characters in the editor', ()
     }
 });
 
+test('syllables point at their own characters however far the lyric line is indented', () => {
+    for (const indent of ['', ' ', '   ', '\t']) {
+        const source = `K:C\nL:1/4\nC D E|]\nw:${indent}Glo-ri-a`;
+        const boxed = boxedSource(engrave(source), source);
+
+        assert.deepEqual(boxed.slice(-3), ['Glo', 'ri', 'a'], JSON.stringify(indent));
+    }
+});
+
 test('rewritten chords, and the notes after them, point at the editor text', () => {
     const source = 'K:C\nL:1/4\n"B"C "H"D E|]';
     const boxed = boxedSource(engrave(source), source);

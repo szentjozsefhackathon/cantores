@@ -25,7 +25,7 @@ be in the cache from before.
 ## abc2svg — `@cantoreshu/abc2svg/abc2svg-1.js`
 
 - Upstream: <https://chiselapp.com/user/moinejf/repository/abc2svg> (LGPL3+)
-- Packaged fork: `@cantoreshu/abc2svg@1.0.0` (upstream `v1.23.5`)
+- Packaged fork: `@cantoreshu/abc2svg@1.5.0` (upstream `v1.23.7`)
 - License: LGPL3+ — modifications must stay under the same terms.
 
 ### Fork change: `huchords` — Hungarian chord-symbol spelling

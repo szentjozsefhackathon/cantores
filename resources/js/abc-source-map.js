@@ -189,18 +189,6 @@ export function softSegmentsMapped(mapped, format) {
     return { whole: pick(whole), segments: segments.map(pick) };
 }
 
-/**
- * abc2svg's offsets for the syllables of a `w:` line are short by the blanks
- * that follow the `w:` — `w: Glo-ri-a` reports `" Gl"` for `Glo` — so the line's
- * indent is added back.
- */
-function lyricIndent(text, index) {
-    const lineStart = text.lastIndexOf('\n', index - 1) + 1;
-    const match = /^w:([ \t]*)/.exec(text.slice(lineStart, lineStart + 64));
-
-    return match ? match[1].length : 0;
-}
-
 /** Drawn over whole groups of notes, a box for these would swallow the clicks meant for the notes. */
 const UNBOXED_SYMBOLS = new Set(['beam', 'slur', 'tuplet']);
 
@@ -222,9 +210,8 @@ export function abcHitBoxAnnotator(engraver, mapped) {
     return (type, istart, iend, x, y, w, h) => {
         if (UNBOXED_SYMBOLS.has(type) || !(iend > istart)) { return; }
 
-        const shift = type === 'lyrics' ? lyricIndent(mapped.text, istart) : 0;
-        const start = mapped.origin[istart + shift] ?? -1;
-        const last = mapped.origin[iend + shift - 1] ?? -1;
+        const start = mapped.origin[istart] ?? -1;
+        const last = mapped.origin[iend - 1] ?? -1;
         if (start < 0 || last < start) { return; }
 
         const abc = engraver();
