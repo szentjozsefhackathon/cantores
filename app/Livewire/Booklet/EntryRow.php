@@ -2,11 +2,12 @@
 
 namespace App\Livewire\Booklet;
 
-use App\Enums\ScoreFormat;
+use App\Concerns\EditsQuoteImage;
 use App\Models\BookletScore;
+use App\Services\QuoteImageStore;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -29,7 +30,7 @@ use Livewire\Component;
  */
 class EntryRow extends Component
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, EditsQuoteImage;
 
     public BookletScore $entry;
 
@@ -59,14 +60,14 @@ class EntryRow extends Component
 
     /**
      * The notation those words are written in — one of the score formats — or
-     * null for Markdown.
+     * `quote` for words set as a picture, or null for Markdown.
      */
     public ?string $textFormat = null;
 
     public function mount(): void
     {
         $this->text = $this->entry->text ?? '';
-        $this->textFormat = $this->entry->text_format?->value;
+        $this->readNotation();
     }
 
     /**
@@ -97,7 +98,7 @@ class EntryRow extends Component
 
         if ($this->writing) {
             $this->text = $this->entry->text ?? '';
-            $this->textFormat = $this->entry->text_format?->value;
+            $this->readNotation();
         }
     }
 
@@ -128,30 +129,20 @@ class EntryRow extends Component
         $this->announceChange();
     }
 
-    /**
-     * Write these words in another notation.
-     *
-     * What was adjusted goes with the old one: the knobs of Markdown and of
-     * each format are different knobs, and a size chosen for a paragraph means
-     * nothing to a staff.
-     */
-    public function updatedTextFormat(): void
+    protected function quoteDocument(): Model
     {
-        $this->authorize('update', $this->entry->booklet);
-        $this->validate(['textFormat' => ['nullable', Rule::enum(ScoreFormat::class)]]);
+        return $this->entry->booklet;
+    }
 
-        if (! $this->entry->isText()) {
-            return;
-        }
+    public function pictureUrl(): ?string
+    {
+        $image = $this->entry->quote_image;
 
-        $this->textFormat = $this->textFormat ?: null;
-
-        $this->entry->update([
-            'text_format' => $this->textFormat,
-            'settings_override' => null,
+        return $image === null ? null : route('booklets.quote-image', [
+            'booklet' => $this->entry->booklet_id,
+            'entry' => $this->entry->id,
+            'v' => QuoteImageStore::version($image),
         ]);
-
-        $this->announceChange();
     }
 
     public function toggleStartOnNewPage(): void

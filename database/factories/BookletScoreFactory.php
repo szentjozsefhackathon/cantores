@@ -6,6 +6,7 @@ use App\Enums\ScoreFormat;
 use App\Models\Booklet;
 use App\Models\BookletScore;
 use App\Models\Score;
+use App\Support\QuoteFields;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -65,6 +66,17 @@ class BookletScoreFactory extends Factory
     {
         return $this->state(fn (): array => [
             'sections' => $references,
+        ]);
+    }
+
+    /** Words set as a picture. */
+    public function quote(string $words = 'Én vagyok a világ világossága.', ?string $image = null): static
+    {
+        return $this->state(fn (): array => [
+            'score_id' => null,
+            'text' => $words,
+            'quote' => QuoteFields::DEFAULTS,
+            'quote_image' => $image,
         ]);
     }
 }

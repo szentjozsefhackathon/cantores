@@ -388,6 +388,8 @@ class Projection extends Model implements PlanDocument
                     'added_music_id' => $musicIds[$entry->added_music_id] ?? null,
                     'text' => $entry->text,
                     'text_format' => $entry->text_format,
+                    'quote' => $entry->quote,
+                    'quote_image' => $entry->quote_image,
                     'sequence' => $entry->sequence,
                     'settings_override' => $entry->settings_override,
                     'excluded_slides' => $entry->excluded_slides,

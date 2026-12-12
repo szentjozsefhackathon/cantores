@@ -15,3 +15,7 @@ Schedule::command('liturgical:warm-cache')
 Schedule::command('cantores:prune-device-pairings')
     ->hourly()
     ->withoutOverlapping();
+
+Schedule::command('cantores:prune-quote-images')
+    ->dailyAt('03:30')
+    ->withoutOverlapping();

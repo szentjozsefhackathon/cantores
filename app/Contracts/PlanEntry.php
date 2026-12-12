@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $added_music_id
  * @property string|null $text
  * @property ScoreFormat|null $text_format
+ * @property array<string, mixed>|null $quote
+ * @property string|null $quote_image
  * @property int $sequence
  * @property bool $show_slot
  * @property bool $show_music_title
@@ -37,6 +39,11 @@ interface PlanEntry
      * A row that holds words rather than music.
      */
     public function isText(): bool;
+
+    /**
+     * Words set as a picture. Such a row is a row of words too.
+     */
+    public function isQuote(): bool;
 
     /**
      * @return BelongsTo<Score, covariant \Illuminate\Database\Eloquent\Model>

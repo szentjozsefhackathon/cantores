@@ -146,7 +146,7 @@ resources/js/booklet-reader.js
             @forelse($entries as $entry)
                 @php
                     $format = $entry['kind'] === 'file' ? 'file' : ($entry['format'] ?? null);
-                    $panel = $entry['kind'] === 'text' ? [] : ($panels[$format] ?? []);
+                    $panel = in_array($entry['kind'], ['text', 'quote'], true) ? [] : ($panels[$format] ?? []);
                     $name = trim((string) ($entry['slot'] ?? '')) ?: trim((string) ($entry['music'] ?? '')) ?: __('Text');
                 @endphp
 

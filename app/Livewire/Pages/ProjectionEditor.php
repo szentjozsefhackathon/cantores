@@ -20,6 +20,7 @@ use App\Services\PlanOutline;
 use App\Services\PlanScoreToggle;
 use App\Services\ProjectionRenderPayload;
 use App\Support\ProjectionSettingFields;
+use App\Support\QuoteFields;
 use App\Support\ScoreSections;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -688,7 +689,7 @@ class ProjectionEditor extends Component
      * musics, or straight after a row already standing there. Given none of
      * those, they open the deck.
      */
-    public function addText(?int $slotPlanId = null, ?int $assignmentId = null, ?int $afterEntryId = null, ?int $addedMusicId = null): void
+    public function addText(?int $slotPlanId = null, ?int $assignmentId = null, ?int $afterEntryId = null, ?int $addedMusicId = null, bool $quote = false): void
     {
         $this->authorize('update', $this->projection);
 
@@ -709,6 +710,7 @@ class ProjectionEditor extends Component
 
         $entry = $this->projection->entries()->create([
             'text' => '',
+            'quote' => $quote ? QuoteFields::DEFAULTS : null,
             'music_plan_slot_assignment_id' => $assignment?->id,
             'music_plan_slot_plan_id' => $slotPlanId,
             'added_music_id' => $added?->id,

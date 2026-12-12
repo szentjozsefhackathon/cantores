@@ -206,7 +206,7 @@ onAlpineInit(() => {
             const geometry = pageGeometry(this.geometry());
 
             return this.entries.map((entry) => {
-                if (entry.kind === 'text') { return entry; }
+                if (isWords(entry)) { return entry; }
 
                 const format = entry.kind === 'file' ? 'file' : entry.format;
 
@@ -263,7 +263,7 @@ onAlpineInit(() => {
         settingsOf(entryId) {
             const entry = this.entries.find((candidate) => candidate.id === entryId);
 
-            if (!entry || entry.kind === 'text') { return {}; }
+            if (!entry || isWords(entry)) { return {}; }
 
             return this.resolvedFor(entry, this.overrides[entryId] ?? {});
         },
@@ -298,7 +298,7 @@ onAlpineInit(() => {
             const entry = this.entries.find((candidate) => candidate.id === entryId);
             const own = this.overrides[entryId] ?? {};
 
-            if (!entry || entry.kind === 'text' || ! Object.prototype.hasOwnProperty.call(own, key)) { return false; }
+            if (!entry || isWords(entry) || ! Object.prototype.hasOwnProperty.call(own, key)) { return false; }
 
             const inherited = { ...own };
             delete inherited[key];
@@ -461,4 +461,9 @@ function formatDefaults(format) {
     if (format === 'aretino') { return aretinoMixin(); }
 
     return {};
+}
+
+/** A row of words, plain or set as a picture: the reader has no knobs for either. */
+function isWords(entry) {
+    return entry.kind === 'text' || entry.kind === 'quote';
 }

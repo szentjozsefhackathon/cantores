@@ -76,9 +76,9 @@
                 @if($entry->isText())
                     {{-- As much of the words as the three buttons beside them are
                          tall, so a paragraph is recognised without opening it. --}}
-                    <flux:icon :name="$entry->text_format ? 'music' : 'document-text'" variant="micro" class="mt-0.5 shrink-0 text-zinc-400" />
+                    <flux:icon :name="$entry->isQuote() ? 'photo' : ($entry->text_format ? 'music' : 'document-text')" variant="micro" class="mt-0.5 shrink-0 text-zinc-400" />
                     <span data-entry-text-preview class="line-clamp-4 min-h-20 min-w-0 flex-1 whitespace-pre-line break-words text-zinc-600 dark:text-zinc-300 {{ $entry->text_format ? 'font-mono text-xs' : 'italic' }}">{{ trim(strip_tags($entry->text ?? '')) ?: __('Empty text') }}</span>
-                    <flux:badge size="sm" color="zinc" class="shrink-0">{{ $entry->text_format?->label() ?? __('Text') }}</flux:badge>
+                    <flux:badge size="sm" color="zinc" class="shrink-0">{{ $entry->text_format?->label() ?? ($entry->isQuote() ? __('Quote picture') : __('Text')) }}</flux:badge>
                 @else
                     {{-- A score chosen outside the plan stands at the foot of the
                          pane with nothing above it to say what it is, so it names its
@@ -309,19 +309,21 @@
                      as each knob in the panel is: the saving is done by the deck
                      rather than by this row, which hears nothing of it, and an
                      override may in any case still be waiting to be sent. --}}
-                @php $adjustLabel = $entry->isText() ? __('Adjust these words') : __('Adjust this score'); @endphp
-                <flux:tooltip :content="$adjustLabel">
-                    <flux:button
-                        size="sm"
-                        variant="ghost"
-                        icon="adjustments-horizontal"
-                        wire:click="adjust"
-                        wire:ignore.self
-                        x-bind:class="hasOverride({{ $entry->id }}) ? '!text-blue-600 dark:!text-blue-400' : ''"
-                        aria-expanded="{{ $adjusting ? 'true' : 'false' }}"
-                        :aria-label="$adjustLabel"
-                    />
-                </flux:tooltip>
+                @unless($entry->isQuote())
+                    @php $adjustLabel = $entry->isText() ? __('Adjust these words') : __('Adjust this score'); @endphp
+                    <flux:tooltip :content="$adjustLabel">
+                        <flux:button
+                            size="sm"
+                            variant="ghost"
+                            icon="adjustments-horizontal"
+                            wire:click="adjust"
+                            wire:ignore.self
+                            x-bind:class="hasOverride({{ $entry->id }}) ? '!text-blue-600 dark:!text-blue-400' : ''"
+                            aria-expanded="{{ $adjusting ? 'true' : 'false' }}"
+                            :aria-label="$adjustLabel"
+                        />
+                    </flux:tooltip>
+                @endunless
             </div>
 
             {{-- Both panels open inside the row they belong to: what is being adjusted
@@ -336,6 +338,7 @@
                          in the library for a few bars. --}}
                     <flux:select size="sm" class="mb-2 max-w-40" wire:model.live="textFormat" data-entry-text-format :aria-label="__('Written in')">
                         <flux:select.option value="">{{ __('Markdown') }}</flux:select.option>
+                        <flux:select.option value="quote">{{ __('Quote picture') }}</flux:select.option>
                         @foreach(ScoreFormat::cases() as $format)
                             <flux:select.option :value="$format->value">{{ $format->label() }}</flux:select.option>
                         @endforeach
@@ -345,17 +348,22 @@
                         rows="6"
                         wire:model.live.debounce.600ms="text"
                         :class="$entry->text_format ? 'font-mono' : ''"
-                        :placeholder="$entry->text_format?->example() ?? __('Stand. The cantor sings the verses, **all** repeat the antiphon.')"
+                        :placeholder="$entry->isQuote() ? __('The words of the quote, line by line. It may be left empty.') : ($entry->text_format?->example() ?? __('Stand. The cantor sings the verses, **all** repeat the antiphon.'))"
                     />
 
                     <flux:text class="mt-2 text-xs text-zinc-500">
-                        @if($entry->text_format)
+                        @if($entry->isQuote())
+                            {{ __('Lines break where you break them: **bold**, *italic*, <red>red</red>, <small>small</small>. Words too long for the frame are set smaller.') }}
+                        @elseif($entry->text_format)
                             {{ __('Written in :format and engraved like a score in that format, without adding one to the library.', ['format' => $entry->text_format->label()]) }}
                         @else
                             {{ __('Markdown: # heading, **bold**, *italic*, - list, > quote, <red>red</red>, <small>small</small>.') }}
                         @endif
                     </flux:text>
 
+                    @if($entry->isQuote())
+                        <x-quote-panel :quote="$quote" :picture-url="$this->pictureUrl()" />
+                    @else
                     {{-- The break is the one thing here that behaves differently
                          from screen to screen, so it is explained rather than
                          listed: a suggestion costs nothing where the words already
@@ -363,6 +371,7 @@
                     <flux:text class="mt-1 text-xs text-zinc-500">
                         {{ __('A line reading %pagebreak starts a new slide; %pagebreak? only does so when the words would not otherwise fit. Add 169, 43 or 11 — %pagebreak169? — to speak to one screen shape alone.') }}
                     </flux:text>
+                    @endif
                 </div>
             @endif
 
@@ -370,7 +379,7 @@
                  for control: a knob is its icon, its name is the tooltip, and it turns
                  blue once this deck has moved it away from the layout the score's own
                  author chose for this ratio. --}}
-            @if($adjusting)
+            @if($adjusting && ! $entry->isQuote())
                 @php $panelFormat = ProjectionEditor::overrideFormat($entry); @endphp
                 <div
                     class="mt-2 border-t border-zinc-200 pt-2 dark:border-zinc-700"

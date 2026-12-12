@@ -6,6 +6,7 @@ import { renderBooklet, serializeBookletPages } from './booklet-render.js';
 import { bookletStepCount, bookletSteppedValue, fileSettings, movesSetting, resolveSettings, textSettings, withPlainOverrides } from './booklet-settings.js';
 import { beginSplitDrag, clampSplitPercent, SPLIT_DEFAULT } from './booklet-split.js';
 import { measuringHost } from './measuring-room.js';
+import './quote-picture.js';
 import './score-preview.js';
 import { abcMixin } from './score-editor-abc.js';
 import { aretinoMixin } from './score-editor-aretino.js';

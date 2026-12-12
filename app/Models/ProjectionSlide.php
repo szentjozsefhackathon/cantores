@@ -38,6 +38,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $added_music_id
  * @property string|null $text
  * @property ScoreFormat|null $text_format
+ * @property array<string, mixed>|null $quote
+ * @property string|null $quote_image
  * @property int $sequence
  * @property array<string, array<string, mixed>>|null $settings_override
  * @property array<string, list<int>>|null $excluded_slides
@@ -79,6 +81,8 @@ class ProjectionSlide extends Model implements PlanEntry
         'added_music_id',
         'text',
         'text_format',
+        'quote',
+        'quote_image',
         'sequence',
         'settings_override',
         'excluded_slides',
@@ -96,6 +100,7 @@ class ProjectionSlide extends Model implements PlanEntry
     {
         return [
             'text_format' => ScoreFormat::class,
+            'quote' => 'array',
             'settings_override' => 'array',
             'excluded_slides' => 'array',
             'sections' => 'array',
@@ -112,6 +117,14 @@ class ProjectionSlide extends Model implements PlanEntry
     public function isText(): bool
     {
         return $this->score_id === null;
+    }
+
+    /**
+     * Words set as a picture — over or beside a photograph, or on their own.
+     */
+    public function isQuote(): bool
+    {
+        return $this->isText() && $this->quote !== null;
     }
 
     /**

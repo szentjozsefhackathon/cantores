@@ -8,6 +8,7 @@ use App\Models\Loan;
 use App\Models\ScoreFile;
 use App\Models\User;
 use App\Support\BookletSettingFields;
+use App\Support\QuoteFields;
 use Illuminate\Support\Collection;
 
 /**
@@ -97,6 +98,20 @@ class BookletRenderPayload extends PlanRenderPayload
                         'sections' => null,
                         'settings' => [],
                         'override' => self::overrideOf($entry, $entry->text_format->value),
+                    ];
+                }
+
+                if ($entry->isQuote()) {
+                    return [
+                        'id' => $entry->id,
+                        'kind' => 'quote',
+                        'text' => $entry->text ?? '',
+                        'quote' => QuoteFields::sanitize($entry->quote),
+                        'pictureUrl' => $this->quoteImageUrl($booklet, $loan, $entry),
+                        'slot' => $heading['slot'],
+                        'music' => $heading['music'],
+                        'reference' => $heading['reference'],
+                        'startOnNewPage' => $entry->start_on_new_page,
                     ];
                 }
 
@@ -328,6 +343,19 @@ class BookletRenderPayload extends PlanRenderPayload
         return $loan instanceof Loan
             ? route('booklet.loan.score-page', ['token' => $loan->token, 'scoreFile' => $fileId, 'page' => $page])
             : route('booklets.score-page', ['booklet' => $booklet->id, 'scoreFile' => $fileId, 'page' => $page]);
+    }
+
+    private function quoteImageUrl(Booklet $booklet, ?Loan $loan, BookletScore $entry): ?string
+    {
+        if ($entry->quote_image === null) {
+            return null;
+        }
+
+        $query = ['entry' => $entry->id, 'v' => QuoteImageStore::version($entry->quote_image)];
+
+        return $loan instanceof Loan
+            ? route('booklet.loan.quote-image', ['token' => $loan->token, ...$query])
+            : route('booklets.quote-image', ['booklet' => $booklet->id, ...$query]);
     }
 
     private function stripUrl(Booklet $booklet, ?Loan $loan, int $fileId, int $page, int $index): string

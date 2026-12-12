@@ -961,7 +961,7 @@ onAlpineInit(() => {
                     // the three. Read off the score rather than off the
                     // headings, so a deck that prints none of it is still legible
                     // to the person holding the remote.
-                    isText: entry.kind === 'text',
+                    isText: entry.kind === 'text' || entry.kind === 'quote',
                     words: this.firstLineOf(entry),
                     score: (entry.scoreName ?? '').trim(),
                     file: (entry.fileName ?? '').trim(),
@@ -1107,7 +1107,7 @@ onAlpineInit(() => {
          * with the Markdown that sets it left out of the name.
          */
         firstLineOf(entry) {
-            if (entry.kind !== 'text') { return ''; }
+            if (entry.kind !== 'text' && entry.kind !== 'quote') { return ''; }
 
             const line = (entry.text ?? '')
                 .split('\n')

@@ -36,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $added_music_id
  * @property string|null $text
  * @property ScoreFormat|null $text_format
+ * @property array<string, mixed>|null $quote
+ * @property string|null $quote_image
  * @property int $sequence
  * @property array<string, mixed>|null $settings_override
  * @property list<int>|null $sections
@@ -77,6 +79,8 @@ class BookletScore extends Model implements PlanEntry
         'added_music_id',
         'text',
         'text_format',
+        'quote',
+        'quote_image',
         'sequence',
         'settings_override',
         'sections',
@@ -94,6 +98,7 @@ class BookletScore extends Model implements PlanEntry
     {
         return [
             'text_format' => ScoreFormat::class,
+            'quote' => 'array',
             'settings_override' => 'array',
             'sections' => 'array',
             'start_on_new_page' => 'boolean',
@@ -110,6 +115,14 @@ class BookletScore extends Model implements PlanEntry
     public function isText(): bool
     {
         return $this->score_id === null;
+    }
+
+    /**
+     * Words set as a picture — over or beside a photograph, or on their own.
+     */
+    public function isQuote(): bool
+    {
+        return $this->isText() && $this->quote !== null;
     }
 
     public function booklet(): BelongsTo

@@ -22,6 +22,7 @@ use App\Services\PlanScoreToggle;
 use App\Support\BookletSettingFields;
 use App\Support\BookletStyles;
 use App\Support\ImpositionLayout;
+use App\Support\QuoteFields;
 use App\Support\ScoreSections;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -744,7 +745,7 @@ class BookletEditor extends Component
      * are is the opening it has, and the new paragraph starts empty like any
      * other.
      */
-    public function addText(?int $slotPlanId = null, ?int $assignmentId = null, ?int $afterEntryId = null, ?int $addedMusicId = null): void
+    public function addText(?int $slotPlanId = null, ?int $assignmentId = null, ?int $afterEntryId = null, ?int $addedMusicId = null, bool $quote = false): void
     {
         $this->authorize('update', $this->booklet);
 
@@ -765,7 +766,8 @@ class BookletEditor extends Component
         );
 
         $entry = $this->booklet->entries()->create([
-            'text' => $added === null && $this->opensTheBooklet($at, $slotPlanId, $assignment?->id, $order)
+            'quote' => $quote ? QuoteFields::DEFAULTS : null,
+            'text' => ! $quote && $added === null && $this->opensTheBooklet($at, $slotPlanId, $assignment?->id, $order)
                 ? '# '.Str::ucfirst($this->booklet->title)
                 : '',
             'music_plan_slot_assignment_id' => $assignment?->id,

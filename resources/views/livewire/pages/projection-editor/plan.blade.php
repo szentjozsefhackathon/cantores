@@ -64,6 +64,12 @@
                     {{ __('Add text') }}
                 </flux:button>
             </flux:tooltip>
+
+            <flux:tooltip :content="__('Add a quote picture at the very top of the projection')">
+                <flux:button size="sm" variant="ghost" icon="photo" wire:click="addText(null, null, null, null, true)">
+                    {{ __('Add quote picture') }}
+                </flux:button>
+            </flux:tooltip>
         </div>
     </div>
 
@@ -199,6 +205,9 @@
                                  slot says, printed straight beneath its name. --}}
                             <flux:tooltip :content="__('Add text under the slot name')">
                                 <flux:button size="sm" variant="ghost" icon="message-square-plus" :aria-label="__('Add text under the slot name')" wire:click="addText({{ $node['id'] }})" />
+                            </flux:tooltip>
+                            <flux:tooltip :content="__('Add a quote picture under the slot name')">
+                                <flux:button size="sm" variant="ghost" icon="photo" :aria-label="__('Add a quote picture under the slot name')" wire:click="addText({{ $node['id'] }}, null, null, null, true)" />
                             </flux:tooltip>
                             {{-- A music the plan does not have, for this projection alone:
                                  added at the end of the slot. --}}

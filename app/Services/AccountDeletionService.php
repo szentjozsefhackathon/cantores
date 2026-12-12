@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
  */
 class AccountDeletionService
 {
-    public function __construct(private readonly NicknameService $nicknames) {}
+    public function __construct(private readonly NicknameService $nicknames, private readonly QuoteImageStore $quoteImages) {}
 
     /**
      * Delete the user's own content and anonymize what is left of the account.
@@ -56,6 +56,8 @@ class AccountDeletionService
 
             $this->anonymize($user, $nickname);
         });
+
+        $this->quoteImages->deleteAllOf($user);
     }
 
     /**

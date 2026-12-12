@@ -7,6 +7,7 @@ import { FROM_STYLE, divergingKeys, inheritedSlideSetting, resolveSlideSettings,
 import { ratioSuffix } from './score-editor-pages.js';
 import { steppedValue, movesSetting } from './booklet-settings.js';
 import './projection-style-editor.js';
+import './quote-picture.js';
 import './score-preview.js';
 
 /**
@@ -512,6 +513,8 @@ onAlpineInit(() => {
                 if (!entry) { return {}; }
 
                 if (entry.kind === 'file') { return fileSlideSettings(entry.override); }
+                // A quote picture answers to a panel of its own.
+                if (entry.kind === 'quote') { return {}; }
                 // A screen of words has no engine behind it: the deck's own text
                 // size and leading are the whole of what there is to resolve.
                 if (entry.kind === 'text') { return textSlideSettings(entry.override, this.geometry); }

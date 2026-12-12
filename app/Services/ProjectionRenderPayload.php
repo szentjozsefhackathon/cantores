@@ -8,6 +8,7 @@ use App\Models\ProjectionSlide;
 use App\Models\ScoreFile;
 use App\Models\User;
 use App\Support\ProjectionSettingFields;
+use App\Support\QuoteFields;
 use Illuminate\Support\Collection;
 
 /**
@@ -259,6 +260,26 @@ class ProjectionRenderPayload extends PlanRenderPayload
                         'sections' => null,
                         'settings' => [],
                         'override' => self::overrideOf($entry, $entry->text_format->value, $projection->ratio->value),
+                    ];
+                }
+
+                if ($entry->isQuote()) {
+                    return [
+                        'id' => $entry->id,
+                        'kind' => 'quote',
+                        'text' => $entry->text ?? '',
+                        'quote' => QuoteFields::sanitize($entry->quote),
+                        'pictureUrl' => $entry->quote_image === null ? null : route('projections.quote-image', [
+                            'projection' => $projection->id,
+                            'slide' => $entry->id,
+                            'v' => QuoteImageStore::version($entry->quote_image),
+                        ]),
+                        'assignmentId' => $entry->music_plan_slot_assignment_id,
+                        'addedMusicId' => $entry->added_music_id,
+                        'slot' => $heading['slot'],
+                        'music' => $heading['music'],
+                        'reference' => $heading['reference'],
+                        ...$this->nameOf($entry),
                     ];
                 }
 

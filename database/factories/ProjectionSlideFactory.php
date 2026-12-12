@@ -6,6 +6,7 @@ use App\Enums\ScoreFormat;
 use App\Models\Projection;
 use App\Models\ProjectionSlide;
 use App\Models\Score;
+use App\Support\QuoteFields;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -38,6 +39,17 @@ class ProjectionSlideFactory extends Factory
         return $this->state(fn (): array => [
             'score_id' => null,
             'text' => $markdown,
+        ]);
+    }
+
+    /** Words set as a picture. */
+    public function quote(string $words = 'Én vagyok a világ világossága.', ?string $image = null): static
+    {
+        return $this->state(fn (): array => [
+            'score_id' => null,
+            'text' => $words,
+            'quote' => QuoteFields::DEFAULTS,
+            'quote_image' => $image,
         ]);
     }
 

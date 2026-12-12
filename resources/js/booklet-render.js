@@ -15,6 +15,7 @@ import { aretinoMixin } from './score-editor-aretino.js';
 import { chordproMixin, parseChordproSong } from './score-editor-chordpro.js';
 import { gabcMixin } from './score-editor-gabc.js';
 import { printedSource } from './score-editor-pages.js';
+import { quoteFonts, quoteImage, quoteMeasurer, quotePicture } from './quote-image.js';
 import { arrangeSections } from './score-sections.js';
 import { ensureFontsLoaded, injectWebFontsIntoSvg } from './svg-fonts.js';
 import { sliceRenderedSvg, svgHeight } from './svg-slice.js';
@@ -101,12 +102,21 @@ const PAGE_NUMBER_MIN_INSET_MM = 8;
  */
 const TEXT_SIZE_FACTOR = 1;
 
+/**
+ * A quotation is there to be dwelt on, so it is set larger than the lyrics —
+ * times whatever its own scale says.
+ */
+const QUOTE_SIZE_FACTOR = 1.4;
+
+/** How much of the page's height a quote picture may take at most. */
+const QUOTE_MAX_HEIGHT = 0.98;
+
 const VARIATION_COLOR = '#555555';
 
 /**
  * @typedef {object} BookletEntry
  * @property {number} id the booklet_scores row
- * @property {'score'|'text'|'file'} kind
+ * @property {'score'|'text'|'file'|'quote'} kind
  * @property {string|null} slot the slot heading, when this entry opens one
  * @property {string|null} music the music's own name, under a shared slot
  * @property {string|null} variation the score's variation name, when asked for
@@ -152,7 +162,7 @@ export async function renderBooklet(entries, rawGeometry, host) {
 }
 
 /**
- * Whatever one entry contributes, whichever of the three kinds it is.
+ * Whatever one entry contributes, whichever of the four kinds it is.
  */
 async function buildEntryBlocks(entry, geometry, host) {
     if (entry.kind === 'text') {
@@ -161,6 +171,10 @@ async function buildEntryBlocks(entry, geometry, host) {
 
     if (entry.kind === 'file') {
         return buildFileBlocks(entry, geometry);
+    }
+
+    if (entry.kind === 'quote') {
+        return buildQuoteBlocks(entry, geometry);
     }
 
     return buildScoreBlocks(entry, geometry, host);
@@ -487,6 +501,64 @@ export function buildTextBlocks(entry, geometry, measure = null) {
     });
 
     return { blocks, fonts: [geometry.textFont] };
+}
+
+/**
+ * A quotation set as a picture: one block, which no page turn cuts.
+ *
+ * As wide as it was asked to be, in the middle of the column, and in a frame of
+ * the shape it was given — or, given none, as tall as the picture and the words
+ * come to, but never taller than the page has room for.
+ */
+export async function buildQuoteBlocks(entry, geometry, measure = null) {
+    const { quote } = entry;
+    const fontSize = geometry.lyricSizePx * QUOTE_SIZE_FACTOR;
+    const blocks = headingBlocks(entry, geometry);
+    const heading = blocks.reduce((total, block) => total + block.height + block.spaceBefore, 0);
+    const spaceBefore = blocks.length > 0 ? titleGapPx(geometry) : mmToPx(SCORE_GAP_MM);
+    const maxHeight = geometry.contentHeightPx * QUOTE_MAX_HEIGHT - heading - spaceBefore;
+    const width = geometry.contentWidthPx * quote.width / 100;
+    const [across, down] = quote.shape === 'auto' ? [null, null] : quote.shape.split('/').map(Number);
+
+    let picture = null;
+    let complete = true;
+
+    try {
+        picture = await quotePicture(entry.pictureUrl);
+    } catch (e) {
+        console.error('[booklet] could not fetch a picture', entry.pictureUrl, e);
+        complete = false;
+    }
+
+    const drawn = quoteImage({
+        text: entry.text,
+        quote,
+        picture,
+        width,
+        height: across === null ? null : Math.min(maxHeight, width * down / across),
+        maxHeight,
+        fontSize,
+        measure: measure ?? quoteMeasurer(quote, fontSize, canvasMeasurer),
+    });
+
+    blocks.push({
+        height: drawn.height,
+        svg: centredSvg(drawn, geometry.contentWidthPx),
+        scale: 1,
+        spaceBefore,
+        keepWithNext: false,
+        startsScore: blocks.length === 0,
+        breakBefore: blocks.length === 0 && !!entry.startOnNewPage,
+    });
+
+    return { blocks, fonts: [geometry.textFont, ...quoteFonts(quote)], complete };
+}
+
+/** A drawing narrower than the column, with the rest of the column shared out either side. */
+function centredSvg({ svg, width, height }, columnWidth) {
+    const x = -(columnWidth - width) / 2;
+
+    return svg.replace(/viewBox="[^"]*" width="[^"]*"/, `viewBox="${x} 0 ${columnWidth} ${height}" width="${columnWidth}"`);
 }
 
 /**
@@ -1040,6 +1112,8 @@ export function bookletFonts(entries, geometry) {
     const fonts = new Set([geometry.textFont]);
 
     for (const entry of entries) {
+        if (entry.kind === 'quote') { quoteFonts(entry.quote).forEach((font) => fonts.add(font)); }
+
         if (entry.kind !== 'score') {
             fonts.add(geometry.textFont);
             continue;

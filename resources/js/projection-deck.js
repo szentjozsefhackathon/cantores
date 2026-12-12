@@ -3,6 +3,7 @@ import { markdownRows } from './booklet-markdown.js';
 import { textRowSvg } from './booklet-text.js';
 import { enginesReady } from './music-engines.js';
 import { renderRatioPages } from './projection-render.js';
+import { quoteFonts, quoteImage, quoteMeasurer, quotePicture } from './quote-image.js';
 import { fileSlideSettings, resolveSlideSettings, styleMinScale, textSlideSettings } from './projection-settings.js';
 import { slidePalette } from './slide-palette.js';
 import { packSoftPages, shrinkToFit } from './soft-pages.js';
@@ -40,6 +41,9 @@ const TEXT_HEIGHT = 0.075;
  * what it is singing, and the heading is there to be glanced at once.
  */
 const HEADING_HEIGHT = 0.075;
+
+/** What a quote picture stands on. */
+const QUOTE_GROUND = '#000000';
 
 const HEADING_FONT = "'Barlow Condensed'";
 
@@ -107,7 +111,8 @@ function deckFonts(entries, ratio, style) {
     const fonts = new Set([HEADING_FONT]);
 
     for (const entry of entries) {
-        if (entry?.kind === 'text' || entry?.kind === 'file') { continue; }
+        if (entry?.kind === 'quote') { quoteFonts(entry.quote).forEach((font) => fonts.add(font)); }
+        if (entry?.kind === 'quote' || entry?.kind === 'text' || entry?.kind === 'file') { continue; }
 
         const settings = resolveSlideSettings(entry.format, entry.settings ?? {}, ratio, entry.override, style);
         const font = {
@@ -221,6 +226,7 @@ export function slideCounts(slides) {
 async function slidesOf(entry, ratio, palette, geometry) {
     if (entry.kind === 'text') { return textSlides(entry, ratio, palette, geometry); }
     if (entry.kind === 'file') { return await fileSlides(entry, ratio); }
+    if (entry.kind === 'quote') { return await quoteSlides(entry, ratio); }
 
     return await scoreSlides(entry, ratio, palette, geometry?.style ?? null);
 }
@@ -373,6 +379,47 @@ function textSlide(page, canvas, palette, box) {
         svg: paintSlide(frameSlide(svg, canvas), canvas, palette.background),
         overflows: scale < 1,
     };
+}
+
+/**
+ * A quotation set as a picture: always one screen, filled to its edges.
+ *
+ * Black whatever the deck's own theme, because a photograph shown in a dark
+ * church should end where the picture does. A picture that does not arrive
+ * leaves the words standing on their own, and is asked for again next time.
+ */
+async function quoteSlides(entry, ratio) {
+    const canvas = { ...TEXT_CANVAS[ratio] };
+    let picture = null;
+    let incomplete = false;
+
+    try {
+        picture = await quotePicture(entry.pictureUrl);
+    } catch (e) {
+        console.error('[projection] could not fetch a picture', entry.pictureUrl, e);
+        incomplete = true;
+    }
+
+    const { svg, overflows } = quoteImage({
+        text: entry.text,
+        quote: entry.quote,
+        picture,
+        width: canvas.width,
+        height: canvas.height,
+        fontSize: canvas.height * TEXT_HEIGHT,
+        ground: QUOTE_GROUND,
+        measure: quoteMeasurer(entry.quote, canvas.height * TEXT_HEIGHT, canvasMeasurer),
+    });
+
+    const { svg: stacked } = stackSvgs([parseSvg(svg)], {
+        viewBox: { x: 0, y: 0, w: canvas.width, h: canvas.height },
+    });
+
+    const slides = [{ svg: paintSlide(frameSlide(stacked, canvas), canvas, QUOTE_GROUND), overflows }];
+
+    slides.incomplete = incomplete;
+
+    return slides;
 }
 
 /**

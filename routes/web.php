@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\BookletController;
+use App\Http\Controllers\BookletLoanQuoteImageController;
 use App\Http\Controllers\BookletLoanScorePageController;
 use App\Http\Controllers\BookletLoanStripController;
 use App\Http\Controllers\BookletPdfExportController;
+use App\Http\Controllers\BookletQuoteImageController;
 use App\Http\Controllers\BookletScorePageController;
 use App\Http\Controllers\BookletStripController;
 use App\Http\Controllers\HumanCheckController;
@@ -17,6 +19,7 @@ use App\Http\Controllers\ProjectionController;
 use App\Http\Controllers\ProjectionMoveController;
 use App\Http\Controllers\ProjectionMusicSearchController;
 use App\Http\Controllers\ProjectionPresentController;
+use App\Http\Controllers\ProjectionQuoteImageController;
 use App\Http\Controllers\ProjectionScorePageController;
 use App\Http\Controllers\ProjectionScoreToggleController;
 use App\Http\Controllers\PublicScoreDownloadController;
@@ -274,6 +277,10 @@ Route::middleware('human')->group(function (): void {
         ->whereNumber('page')
         ->name('booklet.loan.score-page');
 
+    Route::get('/b/{token}/quote-image/{entry}', BookletLoanQuoteImageController::class)
+        ->whereNumber('entry')
+        ->name('booklet.loan.quote-image');
+
     // Season link — the choir's dates, and each member saying which they are
     // coming to. The only lending link that writes: an answer, under a name.
     Route::livewire('/e/{token}', SeasonLoanView::class)
@@ -472,6 +479,12 @@ Route::get('/booklets/{booklet}/score-page/{scoreFile}/{page}', BookletScorePage
     ->middleware(['auth', 'verified'])
     ->name('booklets.score-page');
 
+// The picture a quote in the booklet is set on.
+Route::get('/booklets/{booklet}/quote-image/{entry}', BookletQuoteImageController::class)
+    ->whereNumber('entry')
+    ->middleware(['auth', 'verified'])
+    ->name('booklets.quote-image');
+
 // Projections: a music plan's scores cut into slides for the screen the
 // congregation reads from — the other half of what a booklet is. The editor
 // chooses and arranges; the slides themselves are engraved in the browser, from
@@ -587,6 +600,12 @@ Route::get('/projections/{projection}/score-page/{scoreFile}/{page}', Projection
     ->whereNumber('page')
     ->middleware(['auth', 'verified'])
     ->name('projections.score-page');
+
+// The picture a quote in the deck is set on.
+Route::get('/projections/{projection}/quote-image/{slide}', ProjectionQuoteImageController::class)
+    ->whereNumber('slide')
+    ->middleware(['auth', 'verified'])
+    ->name('projections.quote-image');
 
 // The remote's own way to add one of a music's other engravings to the deck, or
 // take one back out — the same write the editor's plan pane does, reached from

@@ -555,7 +555,7 @@ export function wrapWords(words, width, measure) {
  * Adjacent words of the same emphasis are drawn as one text element, spaces and
  * all, so a wrapped paragraph is a handful of elements rather than one per word.
  */
-function runsOf(words, measure) {
+export function runsOf(words, measure) {
     const runs = [];
     let x = 0;
 
@@ -589,7 +589,7 @@ function runsOf(words, measure) {
     return runs;
 }
 
-function textElement(content, x, y, { fontFamily, fontSize, fill = '#000000', bold = false, italic = false, color = null }) {
+export function textElement(content, x, y, { fontFamily, fontSize, fill = '#000000', bold = false, italic = false, color = null }) {
     const weight = bold ? ' font-weight="bold"' : '';
     const style = italic ? ' font-style="italic"' : '';
     const fillColor = color || fill;
