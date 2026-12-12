@@ -764,16 +764,21 @@ class PlanOutline
      * Put the slots — or the musics — the booklet takes nothing from back where
      * the plan has them.
      *
-     * They have no row to stand behind, so they stand in front of the first thing
-     * the plan puts after them, which keeps the pane readable as the service even
-     * where half of it has not been chosen from. It is also what gives an empty
-     * slot a place for a score to be added at: turning one off and on again
-     * leaves the booklet in the order it was.
+     * They have no row to stand behind, so each keeps its place among its
+     * siblings — the n-th slot of the plan stays the n-th slot on the pane — and
+     * what the booklet does take from fills the places left, in the order it is
+     * printed in. That keeps the pane readable as the service even where half of
+     * it has not been chosen from, and a move swaps only the two that hold
+     * something: what holds nothing stays where it was instead of following
+     * whichever neighbour the plan happens to put after it. It is also what gives
+     * an empty slot a place for a score to be added at: turning one off and on
+     * again leaves the booklet in the order it was.
      *
-     * In front of rather than behind, because words written at the head of a slot
-     * — or of the booklet — are a row and not a plan node, and would otherwise be
-     * pushed under every part that has nothing chosen from it. Nothing empty is
-     * printed, so which side of a paragraph it waits on changes only the pane.
+     * In front of a sibling rather than behind, because words written at the head
+     * of a slot — or of the booklet — are a row and not a plan node, and would
+     * otherwise be pushed under every part that has nothing chosen from it.
+     * Nothing empty is printed, so which side of a paragraph it waits on changes
+     * only the pane.
      *
      * @param  list<array<string, mixed>>  $ordered
      * @param  list<array<string, mixed>>  $empty
@@ -781,21 +786,30 @@ class PlanOutline
      */
     private function anchor(array $ordered, array $empty): array
     {
-        foreach ($empty as $node) {
-            $at = count($ordered);
-
-            foreach ($ordered as $index => $placed) {
-                if ($placed['kind'] === $node['kind'] && ! ($placed['local'] ?? false) && $placed['planIndex'] > $node['planIndex']) {
-                    $at = $index;
-
-                    break;
-                }
-            }
-
-            array_splice($ordered, $at, 0, [$node]);
+        if ($empty === []) {
+            return $ordered;
         }
 
-        return $ordered;
+        $kind = $empty[0]['kind'];
+        usort($empty, fn (array $a, array $b): int => $a['planIndex'] <=> $b['planIndex']);
+
+        $result = [];
+        $place = 0;
+
+        foreach ($ordered as $node) {
+            if ($node['kind'] === $kind && ! ($node['local'] ?? false)) {
+                while ($empty !== [] && $empty[0]['planIndex'] <= $place) {
+                    $result[] = array_shift($empty);
+                    $place++;
+                }
+
+                $place++;
+            }
+
+            $result[] = $node;
+        }
+
+        return [...$result, ...$empty];
     }
 
     /**

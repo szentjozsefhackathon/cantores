@@ -2459,6 +2459,41 @@ it('pulls a whole slot in front of another without touching the plan', function 
         ->and($extraSlot->refresh()->sequence)->toBe(1);
 });
 
+it('leaves the slots nothing was taken from where they were when a slot is moved', function () {
+    $user = User::factory()->create();
+    $plan = MusicPlan::factory()->create(['user_id' => $user->id]);
+    $booklet = bookletFor($user, $plan);
+    [$opening, $openingAssignments, $openingScores] = slotWithMusics($plan, 'Kezdőének', ['Ének egy']);
+    [$gloria] = slotWithMusics($plan, 'Glória', ['Ének kettő']);
+    [$psalm] = slotWithMusics($plan, 'Zsoltár', ['Ének három']);
+    [$offertory, $offertoryAssignments, $offertoryScores] = slotWithMusics($plan, 'Felajánlás', ['Ének négy']);
+    [$sanctus] = slotWithMusics($plan, 'Szent vagy', ['Ének öt']);
+    [$communion, $communionAssignments, $communionScores] = slotWithMusics($plan, 'Áldozás', ['Ének hat']);
+
+    actingAs($user);
+
+    $paneOrder = fn (string $html): array => array_map(
+        fn (DOMElement $element): int => (int) $element->getAttribute('data-plan-slot'),
+        planSlotElements($html),
+    );
+
+    $component = Livewire::test(BookletEditor::class, ['booklet' => $booklet])
+        ->call('toggleScore', $openingScores[0]->id, $openingAssignments[0]->id)
+        ->call('toggleScore', $offertoryScores[0]->id, $offertoryAssignments[0]->id)
+        ->call('toggleScore', $communionScores[0]->id, $communionAssignments[0]->id)
+        ->call('moveSlot', $offertory->id, -1);
+
+    // Only the two slots holding something trade places; the empty ones between
+    // them do not follow the offertory up.
+    expect($paneOrder($component->html()))
+        ->toBe([$offertory->id, $gloria->id, $psalm->id, $opening->id, $sanctus->id, $communion->id]);
+
+    $component->call('moveSlot', $communion->id, -1);
+
+    expect($paneOrder($component->html()))
+        ->toBe([$offertory->id, $gloria->id, $psalm->id, $communion->id, $sanctus->id, $opening->id]);
+});
+
 it('will not move a music out of its slot', function () {
     $user = User::factory()->create();
     $plan = MusicPlan::factory()->create(['user_id' => $user->id]);

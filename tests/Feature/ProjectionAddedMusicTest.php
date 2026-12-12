@@ -213,7 +213,9 @@ it('keeps an empty added music in its place through reopening and moving other t
 
     $editor->call('moveSlot', $deck->communion->id, -1);
 
-    expect(topLevelKeys($deck->projection))->toBe(['slot:'.$deck->offertory->id, 'slot:'.$deck->communion->id, 'added:'.$added->id, 'slot:'.$deck->gloria->id])
+    // The empty offertory keeps its place as the second slot instead of
+    // following the communion up.
+    expect(topLevelKeys($deck->projection))->toBe(['slot:'.$deck->communion->id, 'added:'.$added->id, 'slot:'.$deck->offertory->id, 'slot:'.$deck->gloria->id])
         ->and($added->fresh()->sequence)->toBe(1);
 
     Livewire::test(ProjectionEditor::class, ['projection' => $deck->projection])
