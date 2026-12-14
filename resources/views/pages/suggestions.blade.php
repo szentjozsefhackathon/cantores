@@ -172,11 +172,6 @@ new class extends Component
 
         return $query->orderBy('created_at', 'desc')->get();
     }
-
-    protected function sanitize($text): string
-    {
-        return strip_tags($text, '<b><br><sup><small><i><em><strong>');
-    }
 }
 ?>
 
