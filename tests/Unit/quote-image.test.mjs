@@ -100,6 +100,21 @@ test('the source stands under the words and smaller', () => {
     assert.ok(source.y > words.y);
 });
 
+test('the source keeps as close to the words as their lines keep to each other', () => {
+    const CAP_HEIGHT = 0.7;
+
+    for (const picture of [null, PICTURE]) {
+        const [first, last, source] = texts(draw({ text: 'Szeress!\nÉs tégy, amit akarsz.', picture }, { citation: 'Ágoston' }).svg)
+            .filter((line) => line.fill === '#ffffff');
+
+        // What the eye sees is the air from one baseline to the tops of the capitals below it.
+        const air = (above, below) => below.y - below.size * CAP_HEIGHT - above.y;
+
+        assert.equal(source.content, 'Ágoston');
+        assert.ok(air(last, source) <= air(first, last) * 1.1, `${air(last, source)} > ${air(first, last)}`);
+    }
+});
+
 test('a picture without words is shown as it is, undarkened', () => {
     const { svg } = draw({ text: '', picture: PICTURE });
 

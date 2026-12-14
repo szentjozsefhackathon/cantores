@@ -25,7 +25,7 @@ import { round } from './booklet-text.js';
 const LINE_HEIGHT = 1.35;
 const BLANK_LINE = 0.6;
 const CITATION_SIZE = 0.52;
-const CITATION_GAP = 0.36;
+const CITATION_GAP = 0.08;
 
 /** The source is told apart from the words by its face as well as its size. */
 const CITATION_FONT = "'Inter'";
