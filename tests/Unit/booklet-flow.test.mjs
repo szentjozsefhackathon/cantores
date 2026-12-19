@@ -80,6 +80,15 @@ test('breakBefore forces a fresh page even when there is room', () => {
     assert.deepEqual(pageHeights(pages), [[50], [50, 50]]);
 });
 
+test('breakBefore wins over a keep-with-next block standing above it', () => {
+    const pages = packPages(
+        [block(50), block(20, { keepWithNext: true }), block(50, { breakBefore: true }), block(50)],
+        400,
+    );
+
+    assert.deepEqual(pageHeights(pages), [[50, 20], [50, 50]]);
+});
+
 test('breakBefore on the very first block does not leave an empty page', () => {
     const pages = packPages([block(50, { breakBefore: true }), block(50)], 400);
 

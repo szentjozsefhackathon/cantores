@@ -109,6 +109,9 @@ const COLUMN_SLACK = 1.04;
 /**
  * A block plus everything glued to it by keepWithNext.
  *
+ * The glue gives way to a page break someone asked for: a rubric ending in a
+ * heading would otherwise hold the score after it on its own page.
+ *
  * A group that is taller than any page still has to go somewhere, so nothing
  * here refuses to place one — it lands on a page of its own and overflows, which
  * the caller can see and the reader can at least read.
@@ -117,7 +120,7 @@ function groupFrom(blocks, start) {
     const group = [blocks[start]];
 
     let i = start;
-    while (blocks[i]?.keepWithNext && blocks[i + 1]) {
+    while (blocks[i]?.keepWithNext && blocks[i + 1] && !blocks[i + 1].breakBefore) {
         group.push(blocks[i + 1]);
         i++;
     }
