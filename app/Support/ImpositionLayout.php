@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\BookletImposition;
 use App\Models\Booklet;
 
 /**
@@ -54,6 +55,24 @@ final class ImpositionLayout
         $page = $booklet->pageMm();
 
         return self::fit($page['width'], $page['height']);
+    }
+
+    /**
+     * The ways this booklet can be printed, for whichever menu is offering them.
+     *
+     * @return list<string>
+     */
+    public static function offeredFor(Booklet $booklet): array
+    {
+        $imposable = self::for($booklet) instanceof self;
+
+        return array_values(array_map(
+            fn (BookletImposition $case): string => $case->value,
+            array_filter(
+                BookletImposition::cases(),
+                fn (BookletImposition $case): bool => $imposable || ! $case->imposes(),
+            ),
+        ));
     }
 
     /**

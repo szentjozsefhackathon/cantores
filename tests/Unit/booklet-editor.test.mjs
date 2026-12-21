@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const source = await readFile(new URL('../../resources/js/booklet-editor.js', import.meta.url), 'utf8');
+const exporting = await readFile(new URL('../../resources/js/booklet-export.js', import.meta.url), 'utf8');
 
 // Alpine answers $wire with the Livewire component closest to whichever element
 // the method was called from — not the one the data belongs to. Every row of the
@@ -54,7 +55,7 @@ test('a wire assigned into reactive state is not the wire that comes back', () =
 // already live. So the booklet is engraved once however it is to be printed.
 test('the chosen imposition is sent with the pages, not applied to them', () => {
     assert.match(source, /async exportPdf\(imposition = 'full'\)/);
-    assert.match(source, /body: JSON\.stringify\(\{ pages: svgs, imposition \}\)/);
+    assert.match(exporting, /body: JSON\.stringify\(\{ pages: svgs, imposition \}\)/);
 });
 
 // What the paper allows is the server's answer, pushed on every change, so that
@@ -77,5 +78,6 @@ test('what can be imposed is taken from the server, not worked out here', () => 
 test('the downloaded file is named for the paper it was engraved for', () => {
     assert.match(source, /pageSize: config\.pageSize \?\? ''/);
     assert.match(source, /if \(detail\.pageSize\) \{ this\.pageSize = detail\.pageSize; \}/);
-    assert.match(source, /\+ \(this\.pageSize === '' \? '' : '\.' \+ this\.pageSize\)/);
+    assert.match(source, /pageSize: this\.pageSize,/);
+    assert.match(exporting, /\+ \(pageSize \? '\.' \+ pageSize : ''\)/);
 });

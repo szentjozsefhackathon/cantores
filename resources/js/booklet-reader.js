@@ -1,4 +1,5 @@
 import { onAlpineInit } from './alpine-init.js';
+import { downloadBookletPdf } from './booklet-export.js';
 import { pageGeometry } from './booklet-geometry.js';
 import { createBusyFlag, renderDelayFor } from './booklet-pacing.js';
 import {
@@ -13,7 +14,7 @@ import {
     ZOOM_MIN,
     ZOOM_STEP,
 } from './booklet-reading.js';
-import { renderBookletFlow } from './booklet-render.js';
+import { renderBooklet, renderBookletFlow } from './booklet-render.js';
 import { fileSettings, movesSetting, readerStep, resolveSettings, steppedValue, travellingOverride } from './booklet-settings.js';
 import { measuringHost } from './measuring-room.js';
 import { abcMixin } from './score-editor-abc.js';
@@ -30,10 +31,11 @@ import { gabcMixin } from './score-editor-gabc.js';
  * itself, laid out for the width of the screen it landed on, at whatever size
  * the person holding it can actually read.
  *
- * Two things it deliberately does not do. It does not write: what a reader
- * changes is theirs, kept on their own device, and the cantor's handout is
- * untouched by a dozen people adjusting it. And it does not download: this is a
- * booklet lent for singing from, not a file handed over.
+ * One thing it deliberately does not do is write: what a reader changes is
+ * theirs, kept on their own device, and the cantor's handout is untouched by a
+ * dozen people adjusting it. The PDF is on the handout's side of that line: it
+ * is the booklet as the cantor laid it out, the same file the editor makes, and
+ * not a printout of this one screen.
  */
 
 /** How long a screen has to stop changing size before it is laid out again. */
@@ -56,6 +58,15 @@ onAlpineInit(() => {
         booklet: config.geometry ?? {},
 
         styles: config.styles ?? {},
+
+        title: config.title ?? '',
+        exportUrl: config.exportUrl ?? '',
+        impositions: config.impositions ?? ['full'],
+        pageSize: config.pageSize ?? '',
+        csrfToken: config.csrfToken ?? '',
+        exportFailedText: config.exportFailedText ?? '',
+        exporting: false,
+        message: '',
 
         zoom: 1,
         style: null,
@@ -124,6 +135,9 @@ onAlpineInit(() => {
         applyUpdate(detail = {}) {
             if (detail.payload) { this.entries = detail.payload; }
             if (detail.geometry) { this.booklet = detail.geometry; }
+            if (detail.impositions) { this.impositions = detail.impositions; }
+            if (detail.pageSize) { this.pageSize = detail.pageSize; }
+            if (detail.title) { this.title = detail.title; }
 
             this.scheduleRender();
         },
@@ -442,6 +456,46 @@ onAlpineInit(() => {
             // The state itself is left to fullscreenchange, which fires however
             // the screen was left — the button, or the escape key.
             Promise.resolve(this.$refs.reader?.requestFullscreen?.()).catch(() => {});
+        },
+
+        /** Whether the cantor's pages can be arranged on the paper this way. */
+        imposes(imposition) {
+            return this.impositions.includes(imposition);
+        },
+
+        /**
+         * The booklet as paper, exactly as the editor would print it.
+         *
+         * What is on screen is a scroll cut to this device, so the pages are
+         * engraved here for the first time, when somebody asks for them: from
+         * the cantor's own geometry, and without this reader's zoom, style or
+         * knobs, which are about a screen and not about a sheet.
+         */
+        async exportPdf(imposition = 'full') {
+            if (this.exporting || this.entries.length === 0) { return; }
+            if (!this.imposes(imposition)) { return; }
+
+            this.exporting = true;
+            this.message = '';
+
+            try {
+                const { pages, fonts } = await renderBooklet(this.entries, this.booklet, measuringHost());
+
+                await downloadBookletPdf({
+                    pages,
+                    fonts,
+                    imposition,
+                    url: this.exportUrl,
+                    csrfToken: this.csrfToken,
+                    title: this.title,
+                    pageSize: this.pageSize,
+                });
+            } catch (e) {
+                console.error('[booklet] export failed', e);
+                this.message = this.exportFailedText;
+            } finally {
+                this.exporting = false;
+            }
         },
 
         remember() {

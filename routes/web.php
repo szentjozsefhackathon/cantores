@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BookletController;
+use App\Http\Controllers\BookletLoanPdfExportController;
 use App\Http\Controllers\BookletLoanQuoteImageController;
 use App\Http\Controllers\BookletLoanScorePageController;
 use App\Http\Controllers\BookletLoanStripController;
@@ -280,6 +281,12 @@ Route::middleware('human')->group(function (): void {
     Route::get('/b/{token}/quote-image/{entry}', BookletLoanQuoteImageController::class)
         ->whereNumber('entry')
         ->name('booklet.loan.quote-image');
+
+    // The same handout on paper: the pages arrive engraved by the reader's own
+    // browser, as they do from the editor.
+    Route::post('/b/{token}/export-pdf', BookletLoanPdfExportController::class)
+        ->middleware('throttle:20,1')
+        ->name('booklet.loan.export-pdf');
 
     // Season link — the choir's dates, and each member saying which they are
     // coming to. The only lending link that writes: an answer, under a name.

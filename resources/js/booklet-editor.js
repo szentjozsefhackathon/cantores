@@ -1,8 +1,9 @@
 import { onAlpineInit } from './alpine-init.js';
 import { enableRegionHover, highlightEntry, hoveredRegionEntry, revealEntryRow } from './booklet-hover.js';
+import { downloadBookletPdf } from './booklet-export.js';
 import { pageGeometry } from './booklet-geometry.js';
 import { createBusyFlag, layoutSignature, renderDelayFor } from './booklet-pacing.js';
-import { renderBooklet, serializeBookletPages } from './booklet-render.js';
+import { renderBooklet } from './booklet-render.js';
 import { bookletStepCount, bookletSteppedValue, fileSettings, movesSetting, resolveSettings, textSettings, withPlainOverrides } from './booklet-settings.js';
 import { beginSplitDrag, clampSplitPercent, SPLIT_DEFAULT } from './booklet-split.js';
 import { measuringHost } from './measuring-room.js';
@@ -561,15 +562,7 @@ onAlpineInit(() => {
                 return this.impositions.includes(imposition);
             },
 
-            /**
-             * The pages the browser engraved, on their way to the printer.
-             *
-             * The imposition is named rather than performed here: the pages go up
-             * in reading order at their own size whichever item was chosen, and
-             * the server nests them onto sheets, where the paper sizes already
-             * live. So the three downloads differ by one word in the request
-             * body, and the booklet is engraved once however it is printed.
-             */
+            /** The pages already on screen, sent to be printed. */
             async exportPdf(imposition = 'full') {
                 if (this.exporting || this.pages.length === 0) { return; }
                 if (!this.imposes(imposition)) { return; }
@@ -578,32 +571,15 @@ onAlpineInit(() => {
                 this.message = '';
 
                 try {
-                    const svgs = await serializeBookletPages(this.pages, this._fonts ?? []);
-
-                    const response = await fetch(this.exportUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': this.csrfToken,
-                            Accept: 'application/pdf',
-                        },
-                        body: JSON.stringify({ pages: svgs, imposition }),
+                    await downloadBookletPdf({
+                        pages: this.pages,
+                        fonts: this._fonts ?? [],
+                        imposition,
+                        url: this.exportUrl,
+                        csrfToken: this.csrfToken,
+                        title: wire.get('title'),
+                        pageSize: this.pageSize,
                     });
-
-                    if (!response.ok) {
-                        throw new Error(`export failed with ${response.status}`);
-                    }
-
-                    const blob = await response.blob();
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = url;
-                    link.download = (wire.get('title') || 'fuzet')
-                        + (this.pageSize === '' ? '' : '.' + this.pageSize)
-                        + (imposition === 'full' ? '' : '.' + imposition.replace('_', '-'))
-                        + '.cantores.hu.pdf';
-                    link.click();
-                    URL.revokeObjectURL(url);
                 } catch (e) {
                     console.error('[booklet] export failed', e);
                     this.message = this.exportFailedText;

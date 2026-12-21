@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\BookletPageSize;
 use App\Livewire\LoanLinks;
 use App\Livewire\Pages\BookletEditor;
 use App\Livewire\Pages\BookletLoanView;
@@ -21,6 +22,7 @@ use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
+use function Pest\Laravel\postJson;
 
 /**
  * Handing the booklet to the band.
@@ -293,15 +295,87 @@ it('gives the reader the same pages the editor draws', function () {
     expect($reading)->toEqual($editing);
 });
 
-it('offers no way to download the booklet it is reading', function () {
+// The editor's own menu, posting to the link's own address: a reader has no
+// business with the owner's route, which would refuse them.
+it('offers the reader the editors ways of printing the booklet', function () {
     $owner = User::factory()->create();
     $score = Score::factory()->abc()->create(['user_id' => $owner->id]);
-    [, $loan] = sharedBooklet($owner, $score);
+    [$booklet, $loan] = sharedBooklet($owner, $score);
 
-    get(route('booklet.loan', ['token' => $loan->token]))
+    $view = Livewire::test(BookletLoanView::class, ['token' => $loan->token])
+        ->assertSee(__('Download PDF'))
+        ->assertSeeHtml('exportPdf(\'full\')')
+        ->assertSeeHtml('exportPdf(\'two_up\')')
+        ->assertSeeHtml('exportPdf(\'booklet\')')
+        ->assertSet('impositions', ['full', 'two_up', 'booklet'])
+        ->assertDontSee('/booklets/'.$booklet->id.'/export-pdf');
+
+    // The cantor moves to A4, and the refresh takes the imposed two away.
+    $booklet->update(['page_size' => BookletPageSize::A4]);
+
+    $view->call('reload')
+        ->assertDispatched('booklet-updated', impositions: ['full'], pageSize: 'a4');
+});
+
+const SHARED_PAGE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 559.37 793.7"></svg>';
+
+it('prints the booklet for a guest on the link, and stops when it is recalled', function () {
+    [$booklet, $loan] = sharedBooklet(User::factory()->create());
+    $booklet->update(['title' => 'Adventi füzet']);
+
+    fakeConverter();
+
+    $url = route('booklet.loan.export-pdf', ['token' => $loan->token]);
+
+    postJson($url, ['pages' => [SHARED_PAGE_SVG], 'imposition' => 'two_up'])
         ->assertOk()
-        ->assertDontSee(route('booklets.export-pdf', ['booklet' => 1]))
-        ->assertDontSee(__('Download PDF'));
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('Content-Disposition', 'attachment; filename="adventi-fuzet.a5.two-up.cantores.hu.pdf"');
+
+    $booklet->update(['page_size' => BookletPageSize::A4]);
+
+    postJson($url, ['pages' => [SHARED_PAGE_SVG], 'imposition' => 'two_up'])
+        ->assertJsonValidationErrors('imposition');
+
+    $loan->revoke();
+
+    postJson($url, ['pages' => [SHARED_PAGE_SVG]])->assertNotFound();
+});
+
+it('puts an engraved page into the readers pdf only where the booklet prints it', function () {
+    Storage::fake('private');
+
+    $owner = User::factory()->create();
+    $files = collect(['printed', 'elsewhere'])->mapWithKeys(function (string $name) use ($owner): array {
+        $score = Score::factory()->linksOnly()->create(['user_id' => $owner->id]);
+        $file = ScoreFile::factory()->vector()->create(['score_id' => $score->id]);
+
+        app(ScoreFileStorage::class)->put(
+            $file->pageVectorPath(1),
+            gzencode('<svg xmlns="http://www.w3.org/2000/svg"><circle class="'.$name.'"/></svg>'),
+        );
+
+        return [$name => $file];
+    });
+
+    // Published, so anybody may read it, but not in this handout.
+    ScorePublication::factory()->approved()->create(['score_id' => $files['elsewhere']->score_id]);
+
+    [, $loan] = sharedBooklet($owner, $files['printed']->score);
+
+    $seen = [];
+    fakeConverter(function (array $svgs) use (&$seen): void {
+        $seen = $svgs;
+    });
+
+    $page = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 559 793">'
+        .$files->map(fn (ScoreFile $file): string => '<g data-score-page="'.$file->id.'" data-page="1" data-rect="0 0 10 10"/>')->implode('')
+        .'</svg>';
+
+    postJson(route('booklet.loan.export-pdf', ['token' => $loan->token]), ['pages' => [$page]])->assertOk();
+
+    expect($seen[0])->toContain('class="printed"')
+        ->and($seen[0])->not->toContain('class="elsewhere"');
 });
 
 // The bar's title cell is the one that flexes, so anything that appears in the

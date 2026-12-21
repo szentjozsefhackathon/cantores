@@ -8,6 +8,7 @@ use App\Services\BookletRenderPayload;
 use App\Services\LoanAccessService;
 use App\Services\LoanKeepingService;
 use App\Support\BookletSettingFields;
+use App\Support\ImpositionLayout;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View as IlluminateView;
 use Livewire\Component;
@@ -45,6 +46,12 @@ class BookletLoanView extends Component
 
     /** @var list<array<string, mixed>> */
     public array $entries = [];
+
+    /** The paper the cantor laid it out for, which the PDF is printed at. */
+    public string $pageSize = '';
+
+    /** @var list<string> */
+    public array $impositions = [];
 
     public function mount(string $token): void
     {
@@ -87,7 +94,14 @@ class BookletLoanView extends Component
 
         $this->load($loan, $booklet);
 
-        $this->dispatch('booklet-updated', payload: $this->entries, geometry: $this->geometry);
+        $this->dispatch(
+            'booklet-updated',
+            payload: $this->entries,
+            geometry: $this->geometry,
+            impositions: $this->impositions,
+            pageSize: $this->pageSize,
+            title: $this->title,
+        );
     }
 
     /**
@@ -134,5 +148,7 @@ class BookletLoanView extends Component
 
         $this->geometry = $payload['geometry'];
         $this->entries = $payload['entries'];
+        $this->pageSize = $booklet->page_size->value;
+        $this->impositions = ImpositionLayout::offeredFor($booklet);
     }
 }

@@ -30,6 +30,12 @@ resources/js/booklet-reader.js
         'geometry' => $geometry,
         'entries' => $entries,
         'styles' => BookletStyles::typographies(),
+        'title' => $title,
+        'exportUrl' => route('booklet.loan.export-pdf', ['token' => $loanToken]),
+        'impositions' => $impositions,
+        'pageSize' => $pageSize,
+        'csrfToken' => csrf_token(),
+        'exportFailedText' => __('Could not generate the PDF.'),
     ]) }}"
     x-data="bookletReader(JSON.parse($el.dataset.bookletConfig))"
     x-on:booklet-updated.window="applyUpdate($event.detail)"
@@ -121,6 +127,10 @@ resources/js/booklet-reader.js
                     x-on:click="resetAll()" />
             </flux:tooltip>
 
+            {{-- The handout on paper, as the cantor laid it out: the editor's own
+                 menu, down to an icon where the bar is a phone's. --}}
+            <x-booklet-export-menu empty="entries.length === 0" compact />
+
             {{-- Kept in the row whether it is spinning or not. The title beside
                  it is the flexible cell, so a spinner that appears takes its
                  width out of the booklet's name and shunts the whole bar left
@@ -134,6 +144,8 @@ resources/js/booklet-reader.js
                 <flux:icon name="loading" variant="micro" />
             </span>
         </div>
+
+        <p class="px-3 pb-2 text-sm text-red-600 dark:text-red-400" role="alert" x-show="message" x-cloak x-text="message"></p>
     </div>
 
     {{-- The padding is on the outside, so what the browser measures is the width

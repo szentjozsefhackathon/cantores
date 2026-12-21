@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\BookletImposition;
 use App\Models\Booklet;
 use App\Support\ImpositionLayout;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -25,11 +26,19 @@ class ExportBookletPdfRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can('update', $this->route('booklet')) === true;
+        return $this->user()?->can('update', $this->booklet()) === true;
+    }
+
+    public function booklet(): Booklet
+    {
+        /** @var Booklet $booklet */
+        $booklet = $this->route('booklet');
+
+        return $booklet;
     }
 
     /**
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -65,9 +74,7 @@ class ExportBookletPdfRequest extends FormRequest
                 return;
             }
 
-            $booklet = $this->route('booklet');
-
-            if ($booklet instanceof Booklet && ImpositionLayout::for($booklet) === null) {
+            if (ImpositionLayout::for($this->booklet()) === null) {
                 $validator->errors()->add(
                     'imposition',
                     __('These pages are already the size of the paper, so there is nothing to impose.'),

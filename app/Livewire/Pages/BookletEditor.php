@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Pages;
 
-use App\Enums\BookletImposition;
 use App\Enums\BookletOrientation;
 use App\Enums\BookletPageSize;
 use App\Facades\GenreContext;
@@ -343,15 +342,7 @@ class BookletEditor extends Component
     #[Computed]
     public function impositions(): array
     {
-        $imposable = ImpositionLayout::for($this->booklet) instanceof ImpositionLayout;
-
-        return array_values(array_map(
-            fn (BookletImposition $case): string => $case->value,
-            array_filter(
-                BookletImposition::cases(),
-                fn (BookletImposition $case): bool => $imposable || ! $case->imposes(),
-            ),
-        ));
+        return ImpositionLayout::offeredFor($this->booklet);
     }
 
     /**
