@@ -32,8 +32,20 @@
             <div class="border-t border-zinc-200 pt-4 dark:border-zinc-700">
                 <flux:heading size="lg">{{ __('Share with the choir') }}</flux:heading>
                 <flux:subheading class="mb-3">
-                    {{ __('Whoever has the link sees the dates and what is attached to them, and can say under their own name which dates they are coming to. Booklets and plans attached to a date open from the season page while the season has a live link.') }}
+                    {{ __('Whoever has the link sees the dates and what is attached to them, and can write under each one who is coming — themselves or someone they know of. Booklets and plans attached to a date open from the season page while the season has a live link.') }}
                 </flux:subheading>
+                @if($this->shareToken)
+                    <flux:button
+                        class="mb-3"
+                        size="sm"
+                        icon="eye"
+                        :href="route('season.loan', ['token' => $this->shareToken])"
+                        target="_blank"
+                        rel="noopener"
+                    >
+                        {{ __('See it as the choir does') }}
+                    </flux:button>
+                @endif
                 <livewire:loan-links :lendable="$season" :key="'season-loans-'.$season->id" />
             </div>
         </flux:card>
@@ -206,22 +218,26 @@
                                                 </div>
                                             </td>
                                             @foreach($this->events as $event)
-                                                @php($answer = $this->answers[$event->id.'-'.$member->id] ?? null)
+                                                @php($attendance = $this->answers[$event->id.'-'.$member->id] ?? null)
+                                                @php($answer = $attendance?->status)
                                                 <td wire:key="cell-{{ $event->id }}-{{ $member->id }}" class="px-2 py-1 text-center">
                                                     <button
                                                         type="button"
                                                         wire:click="cycleAnswer({{ $event->id }}, {{ $member->id }})"
                                                         @class([
-                                                            'inline-flex h-7 w-7 items-center justify-center rounded-md border',
+                                                            'relative inline-flex h-7 w-7 items-center justify-center rounded-md border',
                                                             'border-green-300 bg-green-100 text-green-700 dark:border-green-700 dark:bg-green-900/40 dark:text-green-300' => $answer === \App\Enums\AttendanceStatus::Yes,
                                                             'border-amber-300 bg-amber-100 text-amber-700 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-300' => $answer === \App\Enums\AttendanceStatus::Maybe,
                                                             'border-red-300 bg-red-100 text-red-700 dark:border-red-700 dark:bg-red-900/40 dark:text-red-300' => $answer === \App\Enums\AttendanceStatus::No,
                                                             'border-dashed border-zinc-200 text-zinc-300 dark:border-zinc-700' => $answer === null,
                                                         ])
-                                                        title="{{ $answer?->label() ?? __('No answer') }}"
+                                                        title="{{ $answer?->label() ?? __('No answer') }}{{ $attendance?->note ? ' – '.$attendance->note : '' }}"
                                                     >
                                                         @if($answer)
                                                             <flux:icon :name="$answer->icon()" variant="micro" />
+                                                        @endif
+                                                        @if($attendance?->note)
+                                                            <span class="absolute -right-1 -top-1 size-2 rounded-full bg-blue-500"></span>
                                                         @endif
                                                     </button>
                                                 </td>

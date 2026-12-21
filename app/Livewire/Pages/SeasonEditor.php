@@ -156,7 +156,7 @@ class SeasonEditor extends Component
     /**
      * Every answer on the page, keyed "event-member", for the grid.
      *
-     * @return array<string, AttendanceStatus>
+     * @return array<string, SeasonAttendance>
      */
     #[Computed]
     public function answers(): array
@@ -165,7 +165,7 @@ class SeasonEditor extends Component
 
         foreach ($this->events as $event) {
             foreach ($event->attendances as $attendance) {
-                $answers[$event->id.'-'.$attendance->season_member_id] = $attendance->status;
+                $answers[$event->id.'-'.$attendance->season_member_id] = $attendance;
             }
         }
 

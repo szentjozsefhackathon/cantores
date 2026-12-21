@@ -275,3 +275,27 @@ it('offers no date link while the season is not shared', function () {
     Livewire::test(SeasonEditor::class, ['season' => $season])
         ->assertDontSee(route('season.loan.event', ['token' => $recalled->token, 'event' => $event->id]), false);
 });
+
+it('links to the page the choir sees while the season is shared', function () {
+    $season = Season::factory()->create();
+
+    actingAs($season->user);
+
+    $component = Livewire::test(SeasonEditor::class, ['season' => $season])
+        ->assertDontSee(__('See it as the choir does'));
+
+    Loan::factory()->of($season)->create();
+
+    $component->dispatch('loans-changed')->assertSee(__('See it as the choir does'));
+});
+
+it('shows the words left beside an answer in the grid', function () {
+    $season = Season::factory()->create();
+    $event = SeasonEvent::factory()->create(['season_id' => $season->id]);
+    $member = SeasonMember::factory()->create(['season_id' => $season->id]);
+    SeasonAttendance::factory()->create(['season_event_id' => $event->id, 'season_member_id' => $member->id, 'note' => 'később jön']);
+
+    actingAs($season->user);
+
+    Livewire::test(SeasonEditor::class, ['season' => $season])->assertSee('később jön');
+});

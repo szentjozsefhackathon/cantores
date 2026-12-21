@@ -10,12 +10,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One member's answer for one date. No row means they have not said.
+ * One member's answer for one date, with a few words beside it if they left
+ * any. No row means they have not said.
  *
  * @property int $id
  * @property int $season_event_id
  * @property int $season_member_id
  * @property AttendanceStatus $status
+ * @property string|null $note
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read SeasonEvent $event
@@ -37,6 +39,7 @@ class SeasonAttendance extends Model
         'season_event_id',
         'season_member_id',
         'status',
+        'note',
     ];
 
     /**
