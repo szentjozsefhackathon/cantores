@@ -42,7 +42,7 @@ use Livewire\Component;
  *
  * With an event in the URL it is that one occasion's landing page: the same
  * link, the same remembered names, only the one date — and a way back to the
- * whole season.
+ * whole season. There the music to sing from comes first, and the names after.
  */
 class SeasonLoanView extends Component
 {
@@ -110,7 +110,8 @@ class SeasonLoanView extends Component
 
             $this->eventId = $event;
 
-            // On one date's own page there is one thing to do, so it is open already.
+            // The list of names is folded up on a date's own page; whoever unfolds
+            // it without a name at hand came to write one, so the form is ready.
             $this->loggingEventId = $this->memberIds === [] ? $event : null;
         }
     }

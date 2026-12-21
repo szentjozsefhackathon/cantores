@@ -7,6 +7,7 @@ use App\Models\Loan;
 use App\Models\Season;
 use App\Models\SeasonAttendance;
 use App\Models\SeasonEvent;
+use App\Models\SeasonEventAttachment;
 use App\Models\SeasonMember;
 use App\Models\User;
 use App\Services\SeasonSharingService;
@@ -314,4 +315,27 @@ it('takes answers on an occasion page', function () {
 
     expect(SeasonAttendance::query()->where('season_event_id', $event->id)->value('status'))
         ->toBe(AttendanceStatus::Yes);
+});
+
+it('puts the booklets first on an occasion page, then the other materials, then the names', function () {
+    [$season, $loan, $event] = sharedSeasonWithEvent();
+    SeasonEventAttachment::factory()->create([
+        'season_event_id' => $event->id,
+        'url' => 'https://drive.example.com/felvetel',
+        'label' => 'Próbafelvétel',
+        'position' => 1,
+    ]);
+    $booklet = Booklet::factory()->create(['user_id' => $season->user_id, 'title' => 'Karácsonyi füzet']);
+    $attachment = app(SeasonSharingService::class)->attach($event, $booklet);
+
+    get(route('season.loan.event', ['token' => $loan->token, 'event' => $event->id]))
+        ->assertOk()
+        ->assertSeeInOrder([
+            $attachment->loan->url(),
+            'Karácsonyi füzet',
+            'https://drive.example.com/felvetel',
+            'Próbafelvétel',
+            'drive.example.com',
+            __('Who is coming?'),
+        ], false);
 });
