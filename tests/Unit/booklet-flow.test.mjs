@@ -145,3 +145,17 @@ test('blocks are read down one column and then down the next', () => {
 test('no blocks makes no columns', () => {
     assert.deepEqual(packColumns([], 3), []);
 });
+
+test('a joined block moves to the next page with the one it is joined to', () => {
+    const pages = packPages([block(200), block(80, { joinsNext: true }), block(40)], 300);
+
+    assert.deepEqual(pageHeights(pages), [[200], [80, 40]]);
+});
+
+// A quote picture may be as tall as the page: held to the words above it, the
+// two would run off the bottom together.
+test('a join gives way when no page can hold both', () => {
+    const pages = packPages([block(50, { joinsNext: true }), block(280)], 300);
+
+    assert.deepEqual(pageHeights(pages), [[50], [280]]);
+});

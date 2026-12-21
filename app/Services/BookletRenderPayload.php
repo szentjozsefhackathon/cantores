@@ -75,7 +75,9 @@ class BookletRenderPayload extends PlanRenderPayload
      */
     public function entries(Booklet $booklet, Collection $entries, Collection $sources, array $headings, ?Loan $loan = null): array
     {
-        return $entries
+        $entries = $entries->values();
+
+        $drawn = $entries
             ->map(function (BookletScore $entry) use ($booklet, $sources, $headings, $loan): ?array {
                 $heading = $headings[$entry->id] ?? ['slot' => null, 'music' => null, 'reference' => null, 'variation' => null];
 
@@ -179,7 +181,16 @@ class BookletRenderPayload extends PlanRenderPayload
                     'settings' => $source['settings'],
                     'override' => self::overrideOf($entry, $source['format']),
                 ];
-            })
+            });
+
+        // A row joins the one above it only where that one is drawn: words
+        // written under a score the reader may not see must not attach
+        // themselves to the score before it.
+        return $drawn
+            ->map(fn (?array $item, int $at): ?array => $item === null ? null : [
+                ...$item,
+                'joinsPrevious' => $entries[$at]->joins_previous && $drawn->get($at - 1) !== null,
+            ])
             ->filter()
             ->values()
             ->all();

@@ -126,6 +126,7 @@ const VARIATION_COLOR = '#555555';
  * @property {object} settings the score's own settings column
  * @property {object|null} override booklet_scores.settings_override
  * @property {boolean} startOnNewPage
+ * @property {boolean} joinsPrevious printed as part of the entry above it
  */
 
 /**
@@ -150,6 +151,11 @@ export async function renderBooklet(entries, rawGeometry, host) {
         const built = await cache.blocksOf(entry, geometry, host);
 
         built.fonts.forEach((font) => fonts.add(font));
+
+        if (entry.joinsPrevious && blocks.length > 0 && built.blocks.length > 0) {
+            blocks[blocks.length - 1].joinsNext = true;
+        }
+
         built.blocks.forEach((block) => blocks.push({ ...block, entryId: entry.id }));
     }
 
@@ -206,16 +212,22 @@ export async function renderBookletFlow(entries, rawGeometry, host) {
 
     const cache = entryCache.begin();
 
-    for (const entry of entries) {
+    for (const [i, entry] of entries.entries()) {
         const built = await cache.blocksOf(entry, geometry, host);
 
         built.fonts.forEach((font) => fonts.add(font));
 
+        // Joined entries share a card, so the margin between them is dropped.
+        const joinsAbove = i > 0 && !!entry.joinsPrevious;
+        const joinedBelow = !!entries[i + 1]?.joinsPrevious;
+        const edges = `${joinsAbove}|${joinedBelow}`;
+
         // Composed once per engraving and handed back as the same element, so
         // a reader can tell the drawings that moved from the ones that did not.
-        built.flowSvg ??= composeFlowItem(built.blocks, geometry);
+        built.flowSvgs ??= {};
+        built.flowSvgs[edges] ??= composeFlowItem(built.blocks, geometry, { joinsAbove, joinedBelow });
 
-        items.push({ id: entry.id, svg: built.flowSvg });
+        items.push({ id: entry.id, svg: built.flowSvgs[edges] });
     }
 
     cache.end();
@@ -290,7 +302,9 @@ const entryCache = createEntryCache(buildEntryBlocks, parseSvg);
  * start a fresh page asks for nothing here: it is already on a surface of its
  * own.
  */
-function composeFlowItem(blocks, geometry) {
+function composeFlowItem(blocks, geometry, { joinsAbove = false, joinedBelow = false } = {}) {
+    const top = joinsAbove ? (blocks[0]?.spaceBefore ?? 0) : geometry.marginPx;
+    const bottom = joinedBelow ? 0 : geometry.marginPx;
     const packed = packPages(blocks, Number.POSITIVE_INFINITY);
     const items = packed.flatMap((page) => page.items);
     const height = packed.reduce((total, page) => total + page.height, 0);
@@ -300,10 +314,10 @@ function composeFlowItem(blocks, geometry) {
 
     items.forEach(({ block, y }) => {
         fragments.push(block.element ?? parseSvg(block.svg));
-        placements.push({ x: geometry.marginPx, y: geometry.marginPx + y, scale: block.scale ?? 1 });
+        placements.push({ x: geometry.marginPx, y: top + y, scale: block.scale ?? 1 });
     });
 
-    const boxHeight = height + geometry.marginPx * 2;
+    const boxHeight = height + top + bottom;
 
     const { svg } = stackSvgs(fragments, {
         placements,
@@ -359,7 +373,7 @@ export async function buildScoreBlocks(entry, geometry, host) {
             // Nothing is added under a heading: see TITLE_GAP_MM, which an
             // engraved score has no use for.
             spaceBefore: (block.spaceBefore ?? 0) * blockScale
-                + (i === 0 && blocks.length === 0 ? mmToPx(SCORE_GAP_MM) : 0),
+                + (i === 0 && blocks.length === 0 ? openingGapPx(entry) : 0),
             keepWithNext: block.keepWithNext ?? false,
             startsScore: i === 0 && blocks.length === 0,
             breakBefore: i === 0 && blocks.length === 0 ? !!entry.startOnNewPage : false,
@@ -432,7 +446,7 @@ function headingBlocks(entry, geometry) {
             height: row.height,
             svg: row.svg,
             scale: 1,
-            spaceBefore: i === 0 ? mmToPx(SCORE_GAP_MM) : 0,
+            spaceBefore: i === 0 ? openingGapPx(entry) : 0,
             keepWithNext: true,
             startsScore: i === 0,
             breakBefore: i === 0 && !!entry.startOnNewPage,
@@ -493,7 +507,7 @@ export function buildTextBlocks(entry, geometry, measure = null) {
             svg: row.svg,
             scale: 1,
             spaceBefore: (row.spaceBefore ?? 0)
-                + (i === 0 ? (heading > 0 ? titleGapPx(geometry) : mmToPx(SCORE_GAP_MM)) : 0),
+                + (i === 0 ? (heading > 0 ? titleGapPx(geometry) : openingGapPx(entry)) : 0),
             keepWithNext: !!row.keepWithNext,
             startsScore: i === 0 && heading === 0,
             breakBefore: i === 0 && heading === 0 && !!entry.startOnNewPage,
@@ -515,7 +529,7 @@ export async function buildQuoteBlocks(entry, geometry, measure = null) {
     const fontSize = geometry.lyricSizePx * QUOTE_SIZE_FACTOR;
     const blocks = headingBlocks(entry, geometry);
     const heading = blocks.reduce((total, block) => total + block.height + block.spaceBefore, 0);
-    const spaceBefore = blocks.length > 0 ? titleGapPx(geometry) : mmToPx(SCORE_GAP_MM);
+    const spaceBefore = blocks.length > 0 || entry.joinsPrevious ? titleGapPx(geometry) : mmToPx(SCORE_GAP_MM);
     const maxHeight = geometry.contentHeightPx * QUOTE_MAX_HEIGHT - heading - spaceBefore;
     const width = geometry.contentWidthPx * quote.width / 100;
     const [across, down] = quote.shape === 'auto' ? [null, null] : quote.shape.split('/').map(Number);
@@ -603,6 +617,7 @@ export async function buildFileBlocks(entry, geometry) {
 
     stripPlacements(drawable, geometry, {
         afterHeading: blocks.length > 0,
+        joinsPrevious: !!entry.joinsPrevious,
         startOnNewPage: !!entry.startOnNewPage,
         zoom: Number(fileSettings(entry.override).fileZoom),
     }).forEach((placement, i) => {
@@ -667,6 +682,17 @@ export function scopePageIds(markup, prefix) {
         .replace(/url\(#([^)]+)\)/g, `url(#${prefix}-$1)`);
 }
 
+/**
+ * The gap above an entry's first line, whatever that is.
+ *
+ * None where the entry is joined to the one above it: an engraved staff brings
+ * its own air, exactly as it does under a heading. A picture — a cut system, a
+ * quote — brings none, and keeps the gap a heading would leave above it.
+ */
+function openingGapPx(entry) {
+    return entry.joinsPrevious ? 0 : mmToPx(SCORE_GAP_MM);
+}
+
 /** The gap under a heading, which grows and shrinks with the heading itself. */
 function titleGapPx(geometry) {
     return mmToPx(TITLE_GAP_MM) * (geometry.headingScale ?? 1);
@@ -689,7 +715,7 @@ function titleGapPx(geometry) {
  * @param {object} geometry from pageGeometry()
  * @returns {Array<{height: number, scale: number, keepWithNext: boolean}>}
  */
-export function stripPlacements(strips, geometry, { afterHeading = false, startOnNewPage = false, zoom = 1 } = {}) {
+export function stripPlacements(strips, geometry, { afterHeading = false, joinsPrevious = false, startOnNewPage = false, zoom = 1 } = {}) {
     const window = strips.reduce((widest, strip) => Math.max(widest, strip.width || 0), 0);
     const factor = Number(zoom) > 0 ? Number(zoom) : 1;
     const scale = (window > 0 ? geometry.contentWidthPx / window : 1) * factor;
@@ -699,7 +725,7 @@ export function stripPlacements(strips, geometry, { afterHeading = false, startO
         scale,
         keepWithNext: false,
         spaceBefore: i > 0 ? mmToPx(STRIP_GAP_MM)
-            : (afterHeading ? titleGapPx(geometry) : mmToPx(SCORE_GAP_MM)),
+            : (afterHeading || joinsPrevious ? titleGapPx(geometry) : mmToPx(SCORE_GAP_MM)),
         startsScore: i === 0 && !afterHeading,
         breakBefore: i === 0 && !afterHeading && startOnNewPage,
     }));

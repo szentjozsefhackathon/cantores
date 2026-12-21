@@ -71,12 +71,14 @@ class EntryRow extends Component
     }
 
     /**
-     * The booklet chose this row's sections on our behalf, so our own copy
-     * of the entry — left untouched by the booklet's own redraw, which is
-     * the whole point of being a component of our own — is out of date.
+     * The booklet chose this row's sections, or whether it joins the row above
+     * it, on our behalf, so our own copy of the entry — left untouched by the
+     * booklet's own redraw, which is the whole point of being a component of
+     * our own — is out of date.
      */
     #[On('booklet-entry-sections-changed.{entry.id}')]
-    public function refreshSections(): void
+    #[On('booklet-entry-joins-changed.{entry.id}')]
+    public function refreshEntry(): void
     {
         $this->entry->refresh();
     }
@@ -147,7 +149,17 @@ class EntryRow extends Component
 
     public function toggleStartOnNewPage(): void
     {
-        $this->flip('start_on_new_page');
+        $this->flip('start_on_new_page', clears: 'joins_previous');
+    }
+
+    /**
+     * Print this row as part of the one above it: right under it, on the same
+     * page. Which is the opposite of starting a fresh one, so each switch turns
+     * the other off.
+     */
+    public function toggleJoinsPrevious(): void
+    {
+        $this->flip('joins_previous', clears: 'start_on_new_page');
     }
 
     /**
@@ -161,11 +173,19 @@ class EntryRow extends Component
         $this->flip('show_variation');
     }
 
-    private function flip(string $column): void
+    /**
+     * @param  string|null  $clears  a switch that cannot stay on beside this one
+     */
+    private function flip(string $column, ?string $clears = null): void
     {
         $this->authorize('update', $this->entry->booklet);
 
-        $this->entry->update([$column => ! $this->entry->{$column}]);
+        $on = ! $this->entry->{$column};
+
+        $this->entry->update([
+            $column => $on,
+            ...($on && $clears !== null ? [$clears => false] : []),
+        ]);
 
         $this->announceChange();
     }

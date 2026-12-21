@@ -241,6 +241,18 @@
                     />
                 </flux:tooltip>
 
+                <flux:tooltip :content="__('Join to the row above')">
+                    <flux:button
+                        size="sm"
+                        variant="ghost"
+                        icon="link"
+                        wire:click="toggleJoinsPrevious"
+                        aria-pressed="{{ $entry->joins_previous ? 'true' : 'false' }}"
+                        class="{{ $entry->joins_previous ? '!text-blue-600 dark:!text-blue-400' : '' }}"
+                        :aria-label="__('Join to the row above')"
+                    />
+                </flux:tooltip>
+
                 @if($entry->isText())
                     <flux:tooltip :content="__('Edit this text')">
                         <flux:button

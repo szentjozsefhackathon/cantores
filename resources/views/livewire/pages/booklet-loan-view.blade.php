@@ -155,134 +155,145 @@ resources/js/booklet-reader.js
          phone, and the booklet takes whatever width the screen has. --}}
     <div class="relative mt-4 px-2">
     <div x-ref="pages">
-            @forelse($entries as $entry)
-                @php
-                    $format = $entry['kind'] === 'file' ? 'file' : ($entry['format'] ?? null);
-                    $panel = in_array($entry['kind'], ['text', 'quote'], true) ? [] : ($panels[$format] ?? []);
-                    $name = trim((string) ($entry['slot'] ?? '')) ?: trim((string) ($entry['music'] ?? '')) ?: __('Text');
-                @endphp
-
-                {{-- One article per entry, which is what makes a toolbar per score
-                     possible at all: the booklet is drawn as one engraving per row
-                     rather than as pages, so each of them has an element of its own
-                     to carry its controls. --}}
-                <article
-                    wire:key="reader-entry-{{ $entry['id'] }}"
-                    aria-label="{{ $name }}"
-                    class="relative mb-4 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-zinc-200 dark:ring-zinc-700"
-                    x-data="{ open: false }"
+            @forelse(collect($entries)->chunkWhile(fn (array $entry): bool => $entry['joinsPrevious']) as $card)
+                {{-- One card per entry, except where an entry is joined to the one
+                     above it: words written to go with a score are read on the
+                     same sheet as the score. --}}
+                <div
+                    wire:key="reader-card-{{ $card->first()['id'] }}"
+                    data-reader-card
+                    class="mb-4 overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-zinc-200 dark:ring-zinc-700"
                 >
-                    {{-- Over the engraving's corner rather than in a row of its
-                         own: a heading that says only which slot this is spends a
-                         line of every score on something the score already shows. --}}
-                    @if($panel !== [])
-                        <div class="absolute right-1 top-1 z-10 rounded-lg bg-white/80 shadow-sm ring-1 ring-zinc-200 backdrop-blur dark:bg-zinc-800/80 dark:ring-zinc-700">
-                            <flux:tooltip :content="__('Adjust this score')">
-                                <flux:button size="sm" variant="ghost" icon="adjustments-horizontal" :aria-label="__('Adjust this score')"
-                                    x-on:click="open = !open" x-bind:aria-expanded="open ? 'true' : 'false'" />
-                            </flux:tooltip>
-                        </div>
-                    @endif
+                    @foreach($card as $entry)
+                        @php
+                            $format = $entry['kind'] === 'file' ? 'file' : ($entry['format'] ?? null);
+                            $panel = in_array($entry['kind'], ['text', 'quote'], true) ? [] : ($panels[$format] ?? []);
+                            $name = trim((string) ($entry['slot'] ?? '')) ?: trim((string) ($entry['music'] ?? '')) ?: __('Text');
+                        @endphp
 
-                    @if($panel !== [])
-                        {{-- A few knobs, and the numeric ones are steps rather
-                             than numbers: a musician mid-piece presses "bigger"
-                             until it is big enough, and never wants to know that
-                             the lyric size behind it now reads 12.5. Width is the
-                             screen's to decide, the face is chosen once in the bar
-                             above, and everything else in the editor's panel is
-                             about a sheet of paper this reader is not holding. --}}
-                        <div class="border-b border-zinc-100 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800" x-show="open" x-cloak>
-                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-2 pr-12">
-                                @foreach($panel as $field)
-                                    @if($field['role'] === 'toggle')
-                                        {{-- On or off, and nothing to step through. --}}
-                                        <div class="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 dark:border-zinc-700">
-                                            <flux:tooltip :content="$field['label']">
-                                                <flux:icon
-                                                    :name="$field['icon']"
-                                                    variant="micro"
-                                                    class="shrink-0 text-zinc-500 dark:text-zinc-400"
-                                                    x-bind:class="isOverridden({{ $entry['id'] }}, '{{ $field['key'] }}') ? '!text-blue-600 dark:!text-blue-400' : ''"
-                                                />
-                                            </flux:tooltip>
+                        {{-- One article per entry, which is what makes a toolbar per score
+                             possible at all: the booklet is drawn as one engraving per row
+                             rather than as pages, so each of them has an element of its own
+                             to carry its controls. --}}
+                        <article
+                            wire:key="reader-entry-{{ $entry['id'] }}"
+                            aria-label="{{ $name }}"
+                            class="relative"
+                            x-data="{ open: false }"
+                        >
+                            {{-- Over the engraving's corner rather than in a row of its
+                                 own: a heading that says only which slot this is spends a
+                                 line of every score on something the score already shows. --}}
+                            @if($panel !== [])
+                                <div class="absolute right-1 top-1 z-10 rounded-lg bg-white/80 shadow-sm ring-1 ring-zinc-200 backdrop-blur dark:bg-zinc-800/80 dark:ring-zinc-700">
+                                    <flux:tooltip :content="__('Adjust this score')">
+                                        <flux:button size="sm" variant="ghost" icon="adjustments-horizontal" :aria-label="__('Adjust this score')"
+                                            x-on:click="open = !open" x-bind:aria-expanded="open ? 'true' : 'false'" />
+                                    </flux:tooltip>
+                                </div>
+                            @endif
 
-                                            <flux:switch
-                                                :aria-label="$field['label']"
-                                                x-bind:checked="!!settingsOf({{ $entry['id'] }})['{{ $field['key'] }}']"
-                                                x-on:change="setOverride({{ $entry['id'] }}, '{{ $field['key'] }}', $event.target.checked)"
+                            @if($panel !== [])
+                                {{-- A few knobs, and the numeric ones are steps rather
+                                     than numbers: a musician mid-piece presses "bigger"
+                                     until it is big enough, and never wants to know that
+                                     the lyric size behind it now reads 12.5. Width is the
+                                     screen's to decide, the face is chosen once in the bar
+                                     above, and everything else in the editor's panel is
+                                     about a sheet of paper this reader is not holding. --}}
+                                <div class="border-b border-zinc-100 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800" x-show="open" x-cloak>
+                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-2 pr-12">
+                                        @foreach($panel as $field)
+                                            @if($field['role'] === 'toggle')
+                                                {{-- On or off, and nothing to step through. --}}
+                                                <div class="flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1 dark:border-zinc-700">
+                                                    <flux:tooltip :content="$field['label']">
+                                                        <flux:icon
+                                                            :name="$field['icon']"
+                                                            variant="micro"
+                                                            class="shrink-0 text-zinc-500 dark:text-zinc-400"
+                                                            x-bind:class="isOverridden({{ $entry['id'] }}, '{{ $field['key'] }}') ? '!text-blue-600 dark:!text-blue-400' : ''"
+                                                        />
+                                                    </flux:tooltip>
+
+                                                    <flux:switch
+                                                        :aria-label="$field['label']"
+                                                        x-bind:checked="!!settingsOf({{ $entry['id'] }})['{{ $field['key'] }}']"
+                                                        x-on:change="setOverride({{ $entry['id'] }}, '{{ $field['key'] }}', $event.target.checked)"
+                                                    />
+                                                </div>
+
+                                                @continue
+                                            @endif
+
+                                            @php
+                                                $down = $field['role'] === 'transpose' ? __('Down a semitone') : __('Smaller');
+                                                $up = $field['role'] === 'transpose' ? __('Up a semitone') : __('Bigger');
+
+                                                // Encoded here rather than with @js() inside the
+                                                // attribute: Blade compiles an echo in a component's
+                                                // attribute but not a directive, and a knob whose
+                                                // bounds arrive as the literal text "@js(...)" is a
+                                                // button that throws.
+                                                $knob = Js::from(Arr::only($field, ['key', 'role', 'min', 'max', 'step']));
+                                            @endphp
+
+                                            <div class="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-200 px-1 dark:border-zinc-700">
+                                                <flux:tooltip :content="$field['label']">
+                                                    <flux:icon
+                                                        :name="$field['icon']"
+                                                        variant="micro"
+                                                        class="mr-1 shrink-0 text-zinc-500 dark:text-zinc-400"
+                                                        x-bind:class="isOverridden({{ $entry['id'] }}, '{{ $field['key'] }}') ? '!text-blue-600 dark:!text-blue-400' : ''"
+                                                    />
+                                                </flux:tooltip>
+
+                                                <flux:tooltip :content="$down">
+                                                    <flux:button size="sm" variant="ghost" icon="minus"
+                                                        aria-label="{{ $field['label'] }}: {{ $down }}"
+                                                        x-on:click="nudgeOverride({{ $entry['id'] }}, {{ $knob }}, -1)"
+                                                        x-bind:disabled="atLimit({{ $entry['id'] }}, {{ $knob }}, -1)" />
+                                                </flux:tooltip>
+
+                                                @if($field['role'] === 'transpose')
+                                                    {{-- The one value worth reading back: how far
+                                                         from the written key this is now being sung. --}}
+                                                    <span
+                                                        class="w-6 text-center text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
+                                                        x-text="signed(settingsOf({{ $entry['id'] }})['{{ $field['key'] }}'])"
+                                                    ></span>
+                                                @endif
+
+                                                <flux:tooltip :content="$up">
+                                                    <flux:button size="sm" variant="ghost" icon="plus"
+                                                        aria-label="{{ $field['label'] }}: {{ $up }}"
+                                                        x-on:click="nudgeOverride({{ $entry['id'] }}, {{ $knob }}, 1)"
+                                                        x-bind:disabled="atLimit({{ $entry['id'] }}, {{ $knob }}, 1)" />
+                                                </flux:tooltip>
+                                            </div>
+                                        @endforeach
+
+                                        <flux:tooltip :content="__('Back to the booklet as it was made')">
+                                            <flux:button
+                                                size="sm"
+                                                variant="ghost"
+                                                icon="arrow-path"
+                                                class="shrink-0"
+                                                :aria-label="__('Back to the booklet as it was made')"
+                                                x-on:click="resetOverride({{ $entry['id'] }})"
                                             />
-                                        </div>
-
-                                        @continue
-                                    @endif
-
-                                    @php
-                                        $down = $field['role'] === 'transpose' ? __('Down a semitone') : __('Smaller');
-                                        $up = $field['role'] === 'transpose' ? __('Up a semitone') : __('Bigger');
-
-                                        // Encoded here rather than with @js() inside the
-                                        // attribute: Blade compiles an echo in a component's
-                                        // attribute but not a directive, and a knob whose
-                                        // bounds arrive as the literal text "@js(...)" is a
-                                        // button that throws.
-                                        $knob = Js::from(Arr::only($field, ['key', 'role', 'min', 'max', 'step']));
-                                    @endphp
-
-                                    <div class="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-200 px-1 dark:border-zinc-700">
-                                        <flux:tooltip :content="$field['label']">
-                                            <flux:icon
-                                                :name="$field['icon']"
-                                                variant="micro"
-                                                class="mr-1 shrink-0 text-zinc-500 dark:text-zinc-400"
-                                                x-bind:class="isOverridden({{ $entry['id'] }}, '{{ $field['key'] }}') ? '!text-blue-600 dark:!text-blue-400' : ''"
-                                            />
-                                        </flux:tooltip>
-
-                                        <flux:tooltip :content="$down">
-                                            <flux:button size="sm" variant="ghost" icon="minus"
-                                                aria-label="{{ $field['label'] }}: {{ $down }}"
-                                                x-on:click="nudgeOverride({{ $entry['id'] }}, {{ $knob }}, -1)"
-                                                x-bind:disabled="atLimit({{ $entry['id'] }}, {{ $knob }}, -1)" />
-                                        </flux:tooltip>
-
-                                        @if($field['role'] === 'transpose')
-                                            {{-- The one value worth reading back: how far
-                                                 from the written key this is now being sung. --}}
-                                            <span
-                                                class="w-6 text-center text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
-                                                x-text="signed(settingsOf({{ $entry['id'] }})['{{ $field['key'] }}'])"
-                                            ></span>
-                                        @endif
-
-                                        <flux:tooltip :content="$up">
-                                            <flux:button size="sm" variant="ghost" icon="plus"
-                                                aria-label="{{ $field['label'] }}: {{ $up }}"
-                                                x-on:click="nudgeOverride({{ $entry['id'] }}, {{ $knob }}, 1)"
-                                                x-bind:disabled="atLimit({{ $entry['id'] }}, {{ $knob }}, 1)" />
                                         </flux:tooltip>
                                     </div>
-                                @endforeach
+                                </div>
+                            @endif
 
-                                <flux:tooltip :content="__('Back to the booklet as it was made')">
-                                    <flux:button
-                                        size="sm"
-                                        variant="ghost"
-                                        icon="arrow-path"
-                                        class="shrink-0"
-                                        :aria-label="__('Back to the booklet as it was made')"
-                                        x-on:click="resetOverride({{ $entry['id'] }})"
-                                    />
-                                </flux:tooltip>
-                            </div>
-                        </div>
-                    @endif
-
-                    {{-- Where the engraving lands. Filled by the browser, so Livewire
-                         is kept off it: a refresh replaces the booklet's words, not
-                         the drawing someone is in the middle of resizing. --}}
-                    <div data-reader-sheet="{{ $entry['id'] }}" wire:ignore class="bg-white"></div>
-                </article>
+                            {{-- Where the engraving lands. Filled by the browser, so Livewire
+                                 is kept off it: a refresh replaces the booklet's words, not
+                                 the drawing someone is in the middle of resizing. --}}
+                            <div data-reader-sheet="{{ $entry['id'] }}" wire:ignore class="bg-white"></div>
+                        </article>
+                    @endforeach
+                </div>
             @empty
                 <flux:text class="py-8 text-center text-sm text-zinc-500">
                     {{ __('This booklet is empty.') }}

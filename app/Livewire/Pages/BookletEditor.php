@@ -14,6 +14,7 @@ use App\Models\MusicPlanSlotAssignment;
 use App\Models\MusicPlanSlotPlan;
 use App\Models\Score;
 use App\Models\ScoreFile;
+use App\Services\BookletJoins;
 use App\Services\BookletRenderPayload;
 use App\Services\PlanOrder;
 use App\Services\PlanOutline;
@@ -653,7 +654,11 @@ class BookletEditor extends Component
     {
         $this->authorize('update', $this->booklet);
 
+        $runs = app(BookletJoins::class)->runs($this->booklet);
+
         app(PlanScoreToggle::class)->toggle($this->booklet, Auth::user(), $scoreId, $assignmentId, $fileId, $addedMusicId);
+
+        $this->settleJoins($runs);
 
         $this->forgetEntries();
     }
@@ -717,7 +722,11 @@ class BookletEditor extends Component
             return;
         }
 
+        $runs = app(BookletJoins::class)->runs($this->booklet);
+
         app(PlanOrder::class)->removeAddedMusic($this->booklet, $this->outline, $music);
+
+        $this->settleJoins($runs);
 
         $this->forgetEntries();
     }
@@ -735,6 +744,9 @@ class BookletEditor extends Component
      * unless the booklet opens with words already, in which case whatever they
      * are is the opening it has, and the new paragraph starts empty like any
      * other.
+     *
+     * Words asked for under a score are there to go with it, so they start off
+     * joined to it.
      */
     public function addText(?int $slotPlanId = null, ?int $assignmentId = null, ?int $afterEntryId = null, ?int $addedMusicId = null, bool $quote = false): void
     {
@@ -756,6 +768,8 @@ class BookletEditor extends Component
             $added?->id,
         );
 
+        $above = $this->entries->firstWhere('id', $afterEntryId);
+
         $entry = $this->booklet->entries()->create([
             'quote' => $quote ? QuoteFields::DEFAULTS : null,
             'text' => ! $quote && $added === null && $this->opensTheBooklet($at, $slotPlanId, $assignment?->id, $order)
@@ -764,6 +778,7 @@ class BookletEditor extends Component
             'music_plan_slot_assignment_id' => $assignment?->id,
             'music_plan_slot_plan_id' => $slotPlanId,
             'added_music_id' => $added?->id,
+            'joins_previous' => $above instanceof BookletScore && ! $above->isText(),
             'sequence' => (int) $this->booklet->entries()->max('sequence') + 1,
         ]);
 
@@ -872,7 +887,11 @@ class BookletEditor extends Component
             return;
         }
 
+        $runs = app(BookletJoins::class)->runs($this->booklet);
+
         app(PlanOrder::class)->remove($this->booklet, $this->outline, [$entry->id]);
+
+        $this->settleJoins($runs);
 
         $this->forgetEntries();
     }
@@ -926,7 +945,10 @@ class BookletEditor extends Component
     {
         $this->authorize('update', $this->booklet);
 
+        $runs = app(BookletJoins::class)->runs($this->booklet);
+
         if (app(PlanOrder::class)->move($this->booklet, $kind, $id, $direction, $this->outline)) {
+            $this->settleJoins($runs);
             $this->forgetEntries();
         }
     }
@@ -954,8 +976,25 @@ class BookletEditor extends Component
      */
     private function normalizeOrder(): void
     {
+        $runs = app(BookletJoins::class)->runs($this->booklet);
+
         if (app(PlanOrder::class)->normalize($this->booklet, $this->outline, $this->entries->pluck('id')->all())) {
+            app(BookletJoins::class)->settle($this->booklet, $runs);
             $this->forget();
+        }
+    }
+
+    /**
+     * Keep joined rows with the rows they were joined to, and tell the ones that
+     * changed: a row is left alone when the booklet redraws, so its switch would
+     * otherwise go on showing what it was.
+     *
+     * @param  array<int, int>  $runs  BookletJoins::runs() from before the change
+     */
+    private function settleJoins(array $runs): void
+    {
+        foreach (app(BookletJoins::class)->settle($this->booklet, $runs) as $entryId) {
+            $this->dispatch("booklet-entry-joins-changed.{$entryId}");
         }
     }
 

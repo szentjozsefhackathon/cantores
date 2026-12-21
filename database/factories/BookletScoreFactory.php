@@ -26,6 +26,7 @@ class BookletScoreFactory extends Factory
             'settings_override' => null,
             'sections' => null,
             'start_on_new_page' => false,
+            'joins_previous' => false,
             'show_slot' => true,
             'show_variation' => false,
             'show_music_title' => true,

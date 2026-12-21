@@ -322,6 +322,7 @@ class Booklet extends Model implements PlanDocument
                     'settings_override' => $entry->settings_override,
                     'sections' => $entry->sections,
                     'start_on_new_page' => $entry->start_on_new_page,
+                    'joins_previous' => $entry->joins_previous,
                     'show_slot' => $entry->show_slot,
                     'show_variation' => $entry->show_variation,
                     'show_music_title' => $entry->show_music_title,

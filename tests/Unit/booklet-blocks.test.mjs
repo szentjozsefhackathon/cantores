@@ -348,3 +348,19 @@ test('a heading and a rubric take the same depth of page whichever face they are
     // compensation: only the space they stand in was held.
     assert.ok(inFace('Merriweather').lyricSizePx < inFace('Alegreya').lyricSizePx);
 });
+
+// Joined to the row above, an entry leaves out the gap that sets scores apart:
+// the engraved staff brings its own air, exactly as it does under a heading.
+test('an entry joined to the one above it adds no gap of its own', async () => {
+    const bare = { slot: null, music: null, variation: null };
+    const measure = (text) => text.length * 5;
+    const words = { id: 2, kind: 'text', text: 'Mind' };
+
+    const apart = await buildScoreBlocks(entry(bare), geometry, null);
+    const joined = await buildScoreBlocks(entry({ ...bare, joinsPrevious: true }), geometry, null);
+
+    assert.equal(pxToMm(apart.blocks[0].spaceBefore).toFixed(1), '3.0');
+    assert.equal(joined.blocks[0].spaceBefore, 0);
+    assert.equal(pxToMm(buildTextBlocks(words, geometry, measure).blocks[0].spaceBefore).toFixed(1), '3.0');
+    assert.equal(buildTextBlocks({ ...words, joinsPrevious: true }, geometry, measure).blocks[0].spaceBefore, 0);
+});

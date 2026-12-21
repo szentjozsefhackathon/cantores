@@ -578,7 +578,7 @@ it('separates the row ordering controls from the icon-only score options', funct
 
     expect($navButtons)->toHaveCount(3)
         ->and($addTextButtons)->toHaveCount(1)
-        ->and($optionButtons)->toHaveCount(2);
+        ->and($optionButtons)->toHaveCount(3);
 
     // Moving a row and taking it out stand in a column down its left edge, before
     // anything the row says of itself; words written under it stay in its header.

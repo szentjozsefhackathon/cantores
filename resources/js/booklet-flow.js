@@ -14,6 +14,7 @@
  * @property {number} height    in the same px units the page is measured in
  * @property {number} [spaceBefore] leading to add when it is not first on a page
  * @property {boolean} [keepWithNext] a title, which must not end a page alone
+ * @property {boolean} [joinsNext] the next block belongs with this one, if a page can hold both
  * @property {boolean} [startsScore] first block of a score
  * @property {boolean} [breakBefore] the score asked to start a fresh page
  * @property {*} [payload] whatever the caller needs to draw it
@@ -47,7 +48,7 @@ export function packPages(blocks, contentHeight) {
 
         // A run of keep-with-next blocks and the block they belong to move as
         // one, so a page never ends on a title whose music is overleaf.
-        const group = groupFrom(blocks, i);
+        const group = groupFrom(blocks, i, contentHeight);
         const groupHeight = measureGroup(group, current.items.length === 0);
 
         if (current.items.length > 0 && current.height + groupHeight > contentHeight) {
@@ -107,6 +108,32 @@ export function packColumns(blocks, count) {
 const COLUMN_SLACK = 1.04;
 
 /**
+ * A block plus everything that moves with it: what keepWithNext glues to it, and
+ * the rows joined under it as far as a page has room for them.
+ *
+ * A join is the softer of the two. A heading alone at the foot of a page is
+ * always wrong, while words joined to a picture as tall as the page have to be
+ * let go of, or the two would run off the paper together.
+ */
+function groupFrom(blocks, start, contentHeight) {
+    let group = gluedFrom(blocks, start);
+
+    while (group[group.length - 1].joinsNext) {
+        const next = start + group.length;
+
+        if (!blocks[next] || blocks[next].breakBefore) { break; }
+
+        const joined = [...group, ...gluedFrom(blocks, next)];
+
+        if (measureGroup(joined, true) > contentHeight) { break; }
+
+        group = joined;
+    }
+
+    return group;
+}
+
+/**
  * A block plus everything glued to it by keepWithNext.
  *
  * The glue gives way to a page break someone asked for: a rubric ending in a
@@ -116,7 +143,7 @@ const COLUMN_SLACK = 1.04;
  * here refuses to place one — it lands on a page of its own and overflows, which
  * the caller can see and the reader can at least read.
  */
-function groupFrom(blocks, start) {
+function gluedFrom(blocks, start) {
     const group = [blocks[start]];
 
     let i = start;

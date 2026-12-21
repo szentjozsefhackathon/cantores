@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, mixed>|null $settings_override
  * @property list<int>|null $sections
  * @property bool $start_on_new_page
+ * @property bool $joins_previous
  * @property bool $show_slot
  * @property bool $show_variation
  * @property bool $show_music_title
@@ -85,6 +86,7 @@ class BookletScore extends Model implements PlanEntry
         'settings_override',
         'sections',
         'start_on_new_page',
+        'joins_previous',
         'show_slot',
         'show_variation',
         'show_music_title',
@@ -102,6 +104,7 @@ class BookletScore extends Model implements PlanEntry
             'settings_override' => 'array',
             'sections' => 'array',
             'start_on_new_page' => 'boolean',
+            'joins_previous' => 'boolean',
             'show_slot' => 'boolean',
             'show_variation' => 'boolean',
             'show_music_title' => 'boolean',
