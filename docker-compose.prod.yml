@@ -34,6 +34,12 @@ services:
       # the repository, not in the image. Create them under SSL/TLS → Origin
       # Server in the Cloudflare dashboard for cantores.hu and *.cantores.hu.
       - --entrypoints.websecure.http.tls=true
+      # Refuse anyone who comes to the origin around Cloudflare. It is done here
+      # and not in ufw because Docker publishes ports past ufw's rules. Docker
+      # shows IPv6 callers to Traefik as its own bridge address, so they are
+      # refused too: the DNS record in Cloudflare must stay an A record, or the
+      # bridge would have to be given IPv6 first.
+      - --entrypoints.websecure.http.middlewares=cloudflare-only@file
       - --providers.file.filename=/etc/traefik/tls.yml
     ports:
       - "80:80"
@@ -320,6 +326,33 @@ configs:
             defaultCertificate:
               certFile: /certs/origin.pem
               keyFile: /certs/origin.key
+      http:
+        middlewares:
+          cloudflare-only:
+            ipAllowList:
+              sourceRange:
+                - "173.245.48.0/20"
+                - "103.21.244.0/22"
+                - "103.22.200.0/22"
+                - "103.31.4.0/22"
+                - "141.101.64.0/18"
+                - "108.162.192.0/18"
+                - "190.93.240.0/20"
+                - "188.114.96.0/20"
+                - "197.234.240.0/22"
+                - "198.41.128.0/17"
+                - "162.158.0.0/15"
+                - "104.16.0.0/13"
+                - "104.24.0.0/14"
+                - "172.64.0.0/13"
+                - "131.0.72.0/22"
+                - "2400:cb00::/32"
+                - "2606:4700::/32"
+                - "2803:f800::/32"
+                - "2405:b500::/32"
+                - "2405:8100::/32"
+                - "2a06:98c0::/29"
+                - "2c0f:f248::/32"
 
 secrets:
   github_token:

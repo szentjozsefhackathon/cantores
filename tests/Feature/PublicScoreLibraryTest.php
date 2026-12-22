@@ -7,6 +7,7 @@ use App\Models\Music;
 use App\Models\Score;
 use App\Models\ScorePublication;
 use App\Models\User;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 use function Pest\Laravel\get;
@@ -103,7 +104,7 @@ it('clears its filters', function () {
 
 it('is indexable and carries structured data', function () {
     $score = publishedScore(['title' => 'Indexable Chant']);
-    $slug = \Illuminate\Support\Str::slug($score->title);
+    $slug = Str::slug($score->title);
 
     $response = get(route('public-scores.show', ['score' => $score, 'slug' => $slug]))->assertOk();
     $html = $response->getContent();
@@ -112,6 +113,20 @@ it('is indexable and carries structured data', function () {
         ->and($html)->not->toContain('noindex')
         ->and($html)->toContain('application/ld+json')
         ->and($html)->toContain('MusicComposition');
+});
+
+it('keeps a score title from breaking out of the structured data', function () {
+    $title = 'Chant </script><script>alert(1)</script>';
+    $score = publishedScore(['title' => $title]);
+
+    $html = get(route('public-scores.show', ['score' => $score, 'slug' => Str::slug($title)]))
+        ->assertOk()
+        ->getContent();
+
+    preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $html, $match);
+
+    expect($html)->not->toContain('<script>alert(1)</script>')
+        ->and(json_decode($match[1] ?? '', true)['name'] ?? null)->toBe($title);
 });
 
 it('groups several free scores of the same music into one card', function () {

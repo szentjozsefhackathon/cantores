@@ -9,6 +9,7 @@ use App\Support\CloudflareNetwork;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,7 +18,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: CloudflareNetwork::trustedProxies());
+        // Only the visitor's address and scheme. Cloudflare passes a client's own
+        // X-Forwarded-Host and X-Forwarded-Prefix through untouched, and either
+        // one would let a stranger choose where a password reset link points.
+        $middleware->trustProxies(
+            at: CloudflareNetwork::trustedProxies(),
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO,
+        );
 
         $middleware->alias([
             'admin' => AdminMiddleware::class,
