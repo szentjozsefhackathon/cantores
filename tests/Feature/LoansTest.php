@@ -1,11 +1,15 @@
 <?php
 
+use App\Enums\ScorePublicationStatus;
 use App\Livewire\Pages\Loans;
+use App\Livewire\Pages\ScoreEditor;
 use App\Models\Folder;
 use App\Models\Loan;
 use App\Models\Score;
+use App\Models\ScorePublication;
 use App\Models\User;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Services\LoanKeepingService;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
@@ -74,7 +78,7 @@ it('revokes a link and closes the URL it opened', function () {
 
     expect($loan->fresh()->isLive())->toBeFalse();
 
-    \Illuminate\Support\Facades\Auth::logout();
+    Auth::logout();
     get(route('score.loan', ['token' => $loan->token]))->assertNotFound();
 });
 
@@ -89,7 +93,7 @@ it('revoking a folder link closes the scores it reached', function () {
 
     actingAs($user);
     Livewire::test(Loans::class)->call('revoke', $loan->id);
-    \Illuminate\Support\Facades\Auth::logout();
+    Auth::logout();
 
     get($score->loanUrl($loan->token))->assertNotFound();
 });
@@ -102,8 +106,9 @@ it('cannot revoke another users link', function () {
 
     actingAs($user);
 
-    expect(fn () => Livewire::test(Loans::class)->call('revoke', $loan->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::test(Loans::class)
+        ->call('revoke', $loan->id)
+        ->assertNotFound();
 
     expect($loan->fresh()->isLive())->toBeTrue();
 });
@@ -143,17 +148,17 @@ it('shows the score editor which folder and plan links reach a score', function 
 
     actingAs($user);
 
-    Livewire::test(\App\Livewire\Pages\ScoreEditor::class, ['score' => $score])
+    Livewire::test(ScoreEditor::class, ['score' => $score])
         ->assertSee('Nagyböjt');
 
     // revoking from the editor closes the folder link, and the score with it
-    Livewire::test(\App\Livewire\Pages\ScoreEditor::class, ['score' => $score])
+    Livewire::test(ScoreEditor::class, ['score' => $score])
         ->call('revokeIndirectLoan', $folderLoan->id)
         ->assertHasNoErrors();
 
     expect($folderLoan->fresh()->isLive())->toBeFalse();
 
-    \Illuminate\Support\Facades\Auth::logout();
+    Auth::logout();
     get($score->loanUrl($folderLoan->token))->assertNotFound();
 });
 
@@ -164,7 +169,7 @@ it('does not list a scores own link as an indirect one', function () {
 
     actingAs($user);
 
-    expect(Livewire::test(\App\Livewire\Pages\ScoreEditor::class, ['score' => $score])->get('indirectLoans'))
+    expect(Livewire::test(ScoreEditor::class, ['score' => $score])->get('indirectLoans'))
         ->toHaveCount(0);
 });
 
@@ -174,12 +179,12 @@ it('rolls up publication status across every score I offered', function () {
     $rejected = Score::factory()->create(['user_id' => $user->id, 'title' => 'Elutasított ének']);
     $someoneElses = Score::factory()->create(['title' => 'Idegen ének']);
 
-    \App\Models\ScorePublication::factory()->of($approved)->approved()->create();
-    \App\Models\ScorePublication::factory()->of($rejected)->create([
-        'status' => \App\Enums\ScorePublicationStatus::Rejected,
+    ScorePublication::factory()->of($approved)->approved()->create();
+    ScorePublication::factory()->of($rejected)->create([
+        'status' => ScorePublicationStatus::Rejected,
         'review_notes' => 'Nem szabad felhasználású.',
     ]);
-    \App\Models\ScorePublication::factory()->of($someoneElses)->approved()->create();
+    ScorePublication::factory()->of($someoneElses)->approved()->create();
 
     actingAs($user);
 
@@ -201,7 +206,7 @@ it('separates what I borrowed from what I lent', function () {
     $theirs = Score::factory()->create(['user_id' => $lender->id, 'title' => 'Kölcsönkapott kotta']);
 
     Loan::factory()->of($mine)->create();
-    app(\App\Services\LoanKeepingService::class)->keep(Loan::factory()->of($theirs)->create(), $user);
+    app(LoanKeepingService::class)->keep(Loan::factory()->of($theirs)->create(), $user);
 
     actingAs($user);
 

@@ -4,7 +4,6 @@ use App\Livewire\LoanLinks;
 use App\Models\Folder;
 use App\Models\Loan;
 use App\Models\User;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
@@ -76,8 +75,9 @@ it('does not reach a link lent from something else', function () {
 
     actingAs($owner);
 
-    expect(fn () => Livewire::test(LoanLinks::class, ['lendable' => $folder])->call('recall', $other->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::test(LoanLinks::class, ['lendable' => $folder])
+        ->call('recall', $other->id)
+        ->assertNotFound();
 
     expect($other->fresh()->isLive())->toBeTrue();
 });

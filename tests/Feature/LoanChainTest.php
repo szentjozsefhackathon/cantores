@@ -1,7 +1,9 @@
 <?php
 
+use App\Livewire\Pages\Loans;
 use App\Livewire\Pages\MusicPlanLoanView;
 use App\Livewire\Pages\ScoreView;
+use App\Models\Folder;
 use App\Models\Loan;
 use App\Models\Music;
 use App\Models\MusicPlan;
@@ -12,6 +14,7 @@ use App\Models\Score;
 use App\Models\User;
 use App\Services\LoanAccessService;
 use App\Services\LoanKeepingService;
+use App\Services\MusicPlanScoreListService;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
@@ -103,7 +106,7 @@ it('leaves a kept score alone when the intermediary deletes their plan loan', fu
 it('does not widen a folder loan into a kept folder when one score is kept', function () {
     $owner = User::factory()->create();
     $borrower = User::factory()->create();
-    $folder = \App\Models\Folder::factory()->create(['user_id' => $owner->id]);
+    $folder = Folder::factory()->create(['user_id' => $owner->id]);
     $kept = Score::factory()->create(['user_id' => $owner->id]);
     $other = Score::factory()->create(['user_id' => $owner->id]);
     $folder->scores()->attach([$kept->id, $other->id]);
@@ -135,7 +138,7 @@ it('stops a borrowed score at a published plan', function () {
     $stranger = User::factory()->create();
     actingAs($stranger);
 
-    $visible = app(\App\Services\MusicPlanScoreListService::class)
+    $visible = app(MusicPlanScoreListService::class)
         ->forViewer($plan->fresh(), $stranger)
         ->flatten(1)
         ->pluck('id');
@@ -154,7 +157,7 @@ it('passes a borrowed score on through my folder only while I still hold it', fu
     $lenderLoan = Loan::factory()->of($borrowed)->create();
     $receipt = app(LoanKeepingService::class)->keep($lenderLoan, $borrower);
 
-    $folder = \App\Models\Folder::factory()->create(['user_id' => $borrower->id]);
+    $folder = Folder::factory()->create(['user_id' => $borrower->id]);
     $folder->scores()->attach([$own->id, $borrowed->id]);
 
     $folderLoan = Loan::factory()->of($folder)->create();
@@ -178,11 +181,11 @@ it('files a borrowed score into one of my own folders', function () {
     $loan = Loan::factory()->of($borrowed)->create();
     $receipt = app(LoanKeepingService::class)->keep($loan, $borrower);
 
-    $folder = \App\Models\Folder::factory()->create(['user_id' => $borrower->id, 'name' => 'Advent']);
+    $folder = Folder::factory()->create(['user_id' => $borrower->id, 'name' => 'Advent']);
 
     actingAs($borrower);
 
-    Livewire::test(\App\Livewire\Pages\Loans::class)
+    Livewire::test(Loans::class)
         ->call('addToFolder', $receipt->id, $folder->id);
 
     expect($folder->fresh()->scores()->pluck('scores.id')->all())->toBe([$borrowed->id]);
@@ -197,11 +200,11 @@ it('refuses to file a score whose loan has ended', function () {
     $receipt = app(LoanKeepingService::class)->keep($loan, $borrower);
     $loan->revoke();
 
-    $folder = \App\Models\Folder::factory()->create(['user_id' => $borrower->id]);
+    $folder = Folder::factory()->create(['user_id' => $borrower->id]);
 
     actingAs($borrower);
 
-    Livewire::test(\App\Livewire\Pages\Loans::class)
+    Livewire::test(Loans::class)
         ->call('addToFolder', $receipt->id, $folder->id);
 
     expect($folder->fresh()->scores()->count())->toBe(0);
@@ -215,11 +218,11 @@ it('refuses to file into somebody else\'s folder', function () {
     $borrowed = Score::factory()->create(['user_id' => $lender->id]);
     $receipt = app(LoanKeepingService::class)->keep(Loan::factory()->of($borrowed)->create(), $borrower);
 
-    $theirFolder = \App\Models\Folder::factory()->create(['user_id' => $stranger->id]);
+    $theirFolder = Folder::factory()->create(['user_id' => $stranger->id]);
 
     actingAs($borrower);
 
-    expect(fn () => Livewire::test(\App\Livewire\Pages\Loans::class)
-        ->call('addToFolder', $receipt->id, $theirFolder->id))
-        ->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    Livewire::test(Loans::class)
+        ->call('addToFolder', $receipt->id, $theirFolder->id)
+        ->assertNotFound();
 });

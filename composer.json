@@ -22,7 +22,6 @@
         "livewire/flux": "^2.9.0",
         "livewire/livewire": "^4.1",
         "mallardduck/blade-lucide-icons": "^1.26",
-        "openai-php/client": "^0.19.0",
         "owen-it/laravel-auditing": "^14.0",
         "robsontenorio/mary": "^2.7",
         "ryangjchandler/laravel-cloudflare-turnstile": "^3.0",
@@ -112,8 +111,7 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
-            "pestphp/pest-plugin": true,
-            "php-http/discovery": true
+            "pestphp/pest-plugin": true
         }
     },
     "minimum-stability": "stable",

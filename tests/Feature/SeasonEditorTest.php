@@ -14,7 +14,6 @@ use App\Models\SeasonEventAttachment;
 use App\Models\SeasonMember;
 use App\Models\User;
 use App\Services\LiturgicalInfoService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 use Mockery\MockInterface;
 
@@ -185,8 +184,8 @@ it('does not attach someone else\'s booklet', function () {
     $component = Livewire::test(SeasonEditor::class, ['season' => $season])
         ->call('openAttach', $event->id);
 
-    expect(fn () => $component->call('attachBooklet', $foreignBooklet->id))
-        ->toThrow(ModelNotFoundException::class);
+    $component->call('attachBooklet', $foreignBooklet->id)
+        ->assertNotFound();
 
     expect(SeasonEventAttachment::query()->count())->toBe(0);
 });
@@ -242,9 +241,9 @@ it('does not touch another season\'s members', function () {
 
     actingAs($season->user);
 
-    expect(fn () => Livewire::test(SeasonEditor::class, ['season' => $season])
-        ->call('cycleAnswer', $event->id, $foreignMember->id))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::test(SeasonEditor::class, ['season' => $season])
+        ->call('cycleAnswer', $event->id, $foreignMember->id)
+        ->assertNotFound();
 
     expect(SeasonAttendance::query()->count())->toBe(0);
 });

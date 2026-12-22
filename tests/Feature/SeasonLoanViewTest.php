@@ -11,7 +11,6 @@ use App\Models\SeasonEventAttachment;
 use App\Models\SeasonMember;
 use App\Models\User;
 use App\Services\SeasonSharingService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Livewire;
 
 use function Pest\Laravel\actingAs;
@@ -212,11 +211,11 @@ it('does not answer for another season\'s date or member', function () {
     $foreignEvent = SeasonEvent::factory()->create();
     $stranger = SeasonMember::factory()->create();
 
-    $component = Livewire::test(SeasonLoanView::class, ['token' => $loan->token]);
+    $page = fn () => Livewire::test(SeasonLoanView::class, ['token' => $loan->token]);
 
-    expect(fn () => $component->call('respond', $foreignEvent->id, $anna->id, 'yes'))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => $component->call('respond', $event->id, $stranger->id, 'yes'))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => $component->call('openLog', $foreignEvent->id))->toThrow(ModelNotFoundException::class);
+    $page()->call('respond', $foreignEvent->id, $anna->id, 'yes')->assertNotFound();
+    $page()->call('respond', $event->id, $stranger->id, 'yes')->assertNotFound();
+    $page()->call('openLog', $foreignEvent->id)->assertNotFound();
 
     expect(SeasonAttendance::query()->count())->toBe(0);
 });
