@@ -105,7 +105,11 @@ COPY --from=mlocati/php-extension-installer:2.7.24 /usr/bin/install-php-extensio
 # of the two polls a second that every running projection makes. Nothing in this
 # image ever attaches a debugger to it. It stays in the dev image, where it is
 # wanted; see Dockerfile.dev.
-RUN install-php-extensions gd gmp memcached redis pdo_pgsql pdo_mysql zip pcntl bcmath intl
+#
+# redis is held at 6.3.0: 6.4.0 asks about a phpser serializer this version of
+# the installer does not know, and the build fails. Release it together with an
+# installer that answers the question.
+RUN install-php-extensions gd gmp memcached redis-6.3.0 pdo_pgsql pdo_mysql zip pcntl bcmath intl
 
 # The Caddyfile Octane is started with. A fork of Octane's own stub whose only
 # difference is the security headers the Apache vhost used to set; see the file.
