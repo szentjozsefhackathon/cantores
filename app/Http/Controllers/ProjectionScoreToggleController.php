@@ -25,14 +25,18 @@ class ProjectionScoreToggleController extends Controller
 {
     public function __invoke(ProjectionScoreToggleRequest $request, PlanScoreToggle $toggle, ProjectionRenderPayload $payloads, Projection $projection): JsonResponse
     {
-        $toggle->toggle(
-            $projection,
-            Auth::user(),
-            $request->scoreId(),
-            $request->assignmentId(),
-            $request->fileId(),
-            $request->addedMusicId(),
-        );
+        if ($request->entryId() !== null) {
+            $toggle->remove($projection, $request->entryId());
+        } else {
+            $toggle->toggle(
+                $projection,
+                Auth::user(),
+                $request->scoreId(),
+                $request->assignmentId(),
+                $request->fileId(),
+                $request->addedMusicId(),
+            );
+        }
 
         return response()->json([
             ...$payloads->for($projection, Auth::user()),

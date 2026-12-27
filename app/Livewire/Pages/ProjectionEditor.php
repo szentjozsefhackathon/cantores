@@ -17,6 +17,7 @@ use App\Models\Score;
 use App\Models\ScoreFile;
 use App\Services\PlanOrder;
 use App\Services\PlanOutline;
+use App\Services\PlanScoreRepeat;
 use App\Services\PlanScoreToggle;
 use App\Services\ProjectionRenderPayload;
 use App\Support\ProjectionSettingFields;
@@ -764,6 +765,19 @@ class ProjectionEditor extends Component
         $entry->update([$column => ! $entry->{$column}]);
 
         $this->forgetEntries();
+    }
+
+    /**
+     * Put a score in once more, behind whatever is sung after it — an antiphon
+     * that comes back when the psalm is over.
+     */
+    public function repeatEntry(int $entryId): void
+    {
+        $this->authorize('update', $this->projection);
+
+        if (app(PlanScoreRepeat::class)->repeat($this->projection, Auth::user(), $entryId)) {
+            $this->forgetEntries();
+        }
     }
 
     public function removeEntry(int $entryId): void

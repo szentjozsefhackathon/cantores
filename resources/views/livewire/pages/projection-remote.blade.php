@@ -285,7 +285,7 @@ resources/js/projection-remote.js
                                                 type="button"
                                                 class="shrink-0 rounded p-1 text-zinc-400 hover:text-red-500"
                                                 x-show="row.scoreId"
-                                                x-on:click="toggleScore(row.scoreId, row.assignmentId, row.fileId, row.addedMusicId)"
+                                                x-on:click="toggleScore(row.scoreId, row.assignmentId, row.fileId, row.addedMusicId, row.id)"
                                                 x-bind:aria-label="removeScoreText"
                                                 :title="removeScoreText"
                                             >
@@ -372,7 +372,7 @@ resources/js/projection-remote.js
                                         type="button"
                                         class="shrink-0 rounded p-1 text-zinc-400 hover:text-red-500"
                                         x-show="block.row.scoreId"
-                                        x-on:click="toggleScore(block.row.scoreId, block.row.assignmentId, block.row.fileId, block.row.addedMusicId)"
+                                        x-on:click="toggleScore(block.row.scoreId, block.row.assignmentId, block.row.fileId, block.row.addedMusicId, block.row.id)"
                                         x-bind:aria-label="removeScoreText"
                                         :title="removeScoreText"
                                     >
@@ -899,7 +899,7 @@ resources/js/projection-remote.js
                                                 type="button"
                                                 class="shrink-0 rounded p-1 text-zinc-400"
                                                 x-show="row.scoreId"
-                                                x-on:click="toggleScore(row.scoreId, row.assignmentId, row.fileId, row.addedMusicId)"
+                                                x-on:click="toggleScore(row.scoreId, row.assignmentId, row.fileId, row.addedMusicId, row.id)"
                                                 x-bind:aria-label="removeScoreText"
                                             >
                                                 <flux:icon.minus-circle class="size-5" />

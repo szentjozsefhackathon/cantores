@@ -147,6 +147,14 @@
                     </flux:tooltip>
                 @endif
 
+                {{-- The antiphon after the psalm: the same score once more, behind
+                     whatever is sung next, set up the way this row is. --}}
+                @if(! $entry->isText() && $scoreUrl)
+                    <flux:tooltip :content="__('Repeat after the next piece')">
+                        <flux:button size="sm" variant="ghost" icon="document-duplicate" data-entry-repeat class="shrink-0" :aria-label="__('Repeat after the next piece')" wire:click="$parent.repeatEntry({{ $entry->id }})" />
+                    </flux:tooltip>
+                @endif
+
                 {{-- Words written from here belong where this row belongs, and are
                      set directly beneath it — which is the booklet's business rather
                      than this row's, like the column on the left. --}}

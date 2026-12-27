@@ -92,6 +92,15 @@ class PlanScoreToggle
     }
 
     /**
+     * Take out exactly this row. A score may stand in the document more than
+     * once, so where a row was pointed at, its score does not say which one.
+     */
+    public function remove(PlanDocument $document, int $entryId): void
+    {
+        $this->order->remove($document, $this->order->outlineOf($document), [$entryId]);
+    }
+
+    /**
      * The document's own music, but only when it is really this document's — a
      * heading is read by a whole congregation, and must not be borrowed from
      * somebody else's deck.

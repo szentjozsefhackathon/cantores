@@ -1932,15 +1932,17 @@ onAlpineInit(() => {
          * already in it back out — the same write the editor's plan pane does,
          * reached from here instead.
          *
+         * Taking one out names its row: the same score may be in the deck twice.
+         *
          * A failure is not an event, exactly as everywhere else this phone talks
          * to the server: the tap simply did nothing, and the deck stays what it
          * was. On success the answer already carries the deck made fresh, so the
          * redraw costs nothing beyond what a revision change already costs.
          */
-        async toggleScore(scoreId, assignmentId = null, fileId = null, addedMusicId = null) {
+        async toggleScore(scoreId, assignmentId = null, fileId = null, addedMusicId = null, entryId = null) {
             if (!this.scoreToggleUrl || scoreId === null || scoreId === undefined) { return; }
 
-            const payload = await this._scoreHttp.post(this.scoreToggleUrl, { scoreId, assignmentId, fileId, addedMusicId });
+            const payload = await this._scoreHttp.post(this.scoreToggleUrl, { scoreId, assignmentId, fileId, addedMusicId, entryId });
 
             if (!payload) { return; }
 

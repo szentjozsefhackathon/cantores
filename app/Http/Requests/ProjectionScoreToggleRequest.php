@@ -39,6 +39,7 @@ class ProjectionScoreToggleRequest extends FormRequest
             'assignmentId' => ['sometimes', 'nullable', 'integer'],
             'fileId' => ['sometimes', 'nullable', 'integer'],
             'addedMusicId' => ['sometimes', 'nullable', 'integer'],
+            'entryId' => ['sometimes', 'nullable', 'integer'],
         ];
     }
 
@@ -61,6 +62,16 @@ class ProjectionScoreToggleRequest extends FormRequest
     public function addedMusicId(): ?int
     {
         $id = $this->input('addedMusicId');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * The row to take out, when one was pointed at rather than an offer.
+     */
+    public function entryId(): ?int
+    {
+        $id = $this->input('entryId');
 
         return $id === null ? null : (int) $id;
     }

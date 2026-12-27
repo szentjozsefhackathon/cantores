@@ -18,6 +18,7 @@ use App\Services\BookletJoins;
 use App\Services\BookletRenderPayload;
 use App\Services\PlanOrder;
 use App\Services\PlanOutline;
+use App\Services\PlanScoreRepeat;
 use App\Services\PlanScoreToggle;
 use App\Support\BookletSettingFields;
 use App\Support\BookletStyles;
@@ -875,6 +876,22 @@ class BookletEditor extends Component
         $entry->update([$column => ! $entry->{$column}]);
 
         $this->forgetEntries();
+    }
+
+    /**
+     * Put a score in once more, behind whatever is sung after it — an antiphon
+     * that comes back when the psalm is over.
+     */
+    public function repeatEntry(int $entryId): void
+    {
+        $this->authorize('update', $this->booklet);
+
+        $runs = app(BookletJoins::class)->runs($this->booklet);
+
+        if (app(PlanScoreRepeat::class)->repeat($this->booklet, Auth::user(), $entryId)) {
+            $this->settleJoins($runs);
+            $this->forgetEntries();
+        }
     }
 
     public function removeEntry(int $entryId): void

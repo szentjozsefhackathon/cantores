@@ -367,6 +367,101 @@ class PlanOutline
     }
 
     /**
+     * Where a score sung again belongs: behind the next thing sung after it.
+     *
+     * Looked for from the inside out — another score of the same music, then the
+     * next music of the slot, then the next slot — and what is found is passed
+     * whole, so an antiphon comes back after all of its psalm. Words alone are
+     * not something sung, and are passed over. Where nothing is sung after it,
+     * the copy closes the container the row is already in.
+     *
+     * `leavesContainer` says the copy can no longer stand under the music, or in
+     * the slot, of the row it repeats; `slotPlanId` is then the slot it stands in.
+     *
+     * @param  list<array<string, mixed>>  $outline
+     * @return array{at: int, leavesContainer: bool, slotPlanId: ?int}|null null when the row is not in the tree
+     */
+    public function repeatPlace(array $outline, int $entryId): ?array
+    {
+        $order = $this->flatten($outline);
+        $levels = $this->levelsAround($outline, $entryId, null);
+
+        foreach ($levels as $depth => $level) {
+            foreach ($level['after'] as $index => $node) {
+                if (! $this->holdsScore($node)) {
+                    continue;
+                }
+
+                // Rows joined under what is passed are printed as one with it.
+                while (($level['after'][$index + 1]['entry'] ?? null)?->joins_previous ?? false) {
+                    $node = $level['after'][++$index];
+                }
+
+                $ids = $this->flatten([$node]);
+
+                return [
+                    'at' => (int) array_search(end($ids), $order, true) + 1,
+                    'leavesContainer' => $depth > 0,
+                    'slotPlanId' => $level['slotPlanId'],
+                ];
+            }
+        }
+
+        if ($levels === []) {
+            return null;
+        }
+
+        $ids = [$entryId, ...$this->flatten($levels[0]['after'])];
+
+        return [
+            'at' => (int) array_search(end($ids), $order, true) + 1,
+            'leavesContainer' => false,
+            'slotPlanId' => $levels[0]['slotPlanId'],
+        ];
+    }
+
+    /**
+     * What follows a row in each container around it, the innermost first.
+     *
+     * @param  list<array<string, mixed>>  $nodes
+     * @return list<array{after: list<array<string, mixed>>, slotPlanId: ?int}> empty when the row is not among them
+     */
+    private function levelsAround(array $nodes, int $entryId, ?int $slotPlanId): array
+    {
+        foreach ($nodes as $index => $node) {
+            $level = ['after' => array_slice($nodes, $index + 1), 'slotPlanId' => $slotPlanId];
+
+            if ($node['kind'] === 'entry') {
+                if ($node['entry']->id === $entryId) {
+                    return [$level];
+                }
+
+                continue;
+            }
+
+            $inside = $this->levelsAround($node['children'], $entryId, $node['kind'] === 'slot' ? $node['id'] : $slotPlanId);
+
+            if ($inside !== []) {
+                return [...$inside, $level];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function holdsScore(array $node): bool
+    {
+        if ($node['kind'] === 'entry') {
+            return $node['entry']->score_id !== null;
+        }
+
+        return array_any($node['children'], fn (array $child): bool => $this->holdsScore($child));
+    }
+
+    /**
      * The key of the innermost container named: the document's own music, the
      * plan's music, or the slot.
      */
