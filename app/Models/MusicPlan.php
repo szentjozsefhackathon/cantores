@@ -470,8 +470,8 @@ class MusicPlan extends Model
 
     /**
      * Create a copy of this music plan with all its slots and assignments.
-     * When copying a published plan (not owned by the user), excludes custom slots,
-     * private notes, and private music assignments.
+     * Custom slots become custom slots of the new plan. When copying a published plan
+     * (not owned by the user), excludes private notes and private music assignments.
      */
     public function copy(?User $copier = null): self
     {
@@ -501,11 +501,6 @@ class MusicPlan extends Model
 
             // Copy each slot and its assignments
             foreach ($slots as $slot) {
-                // Skip custom slots when copying a published plan
-                if ($isPublishedCopy && $slot->is_custom) {
-                    continue;
-                }
-
                 // For custom slots, create a new custom slot for the new plan
                 if ($slot->is_custom) {
                     $newSlot = $newPlan->createCustomSlot([

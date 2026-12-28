@@ -3,9 +3,11 @@
 use App\Models\Celebration;
 use App\Models\Genre;
 use App\Models\Music;
+use App\Models\MusicAssignmentFlag;
 use App\Models\MusicPlan;
 use App\Models\MusicPlanSlot;
 use App\Models\MusicPlanSlotAssignment;
+use App\Models\MusicPlanSlotPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -22,7 +24,7 @@ function attachMusicToSlot(Celebration $celebration, MusicPlanSlot $slot, Music 
     $musicPlan->save();
 
     $musicPlan->slots()->attach($slot, ['sequence' => 1]);
-    $pivot = \App\Models\MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)
+    $pivot = MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)
         ->where('music_plan_slot_id', $slot->id)
         ->first();
 
@@ -32,7 +34,7 @@ function attachMusicToSlot(Celebration $celebration, MusicPlanSlot $slot, Music 
         'music_sequence' => $musicSequence,
         'music_assignment_flag_id' => $flag === null
             ? null
-            : \App\Models\MusicAssignmentFlag::firstOrCreate(['name' => $flag])->id,
+            : MusicAssignmentFlag::firstOrCreate(['name' => $flag])->id,
     ]);
 }
 
@@ -73,7 +75,7 @@ test('suggestions page loads with criteria', function () {
     // Attach slot and get the pivot model
     $musicPlan->slots()->attach($slot, ['sequence' => 1]);
     // Retrieve the pivot model directly
-    $pivot = \App\Models\MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)
+    $pivot = MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)
         ->where('music_plan_slot_id', $slot->id)
         ->first();
 
@@ -121,7 +123,7 @@ test('music suggestions tab counts musics across slots, not slots', function () 
     foreach (['Opening', 'Closing'] as $sequence => $slotName) {
         $slot = MusicPlanSlot::factory()->create(['priority' => $sequence + 1, 'name' => $slotName]);
         $musicPlan->slots()->attach($slot, ['sequence' => $sequence + 1]);
-        $pivot = \App\Models\MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)
+        $pivot = MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)
             ->where('music_plan_slot_id', $slot->id)
             ->first();
 
@@ -299,7 +301,7 @@ test('same music appears only once per slot in suggestions', function () {
     $musicPlan1->celebration()->associate($celebration);
     $musicPlan1->save();
     $pivot1 = $musicPlan1->slots()->attach($slot, ['sequence' => 1]);
-    $pivotModel1 = \App\Models\MusicPlanSlotPlan::where('music_plan_id', $musicPlan1->id)
+    $pivotModel1 = MusicPlanSlotPlan::where('music_plan_id', $musicPlan1->id)
         ->where('music_plan_slot_id', $slot->id)
         ->first();
 
@@ -313,7 +315,7 @@ test('same music appears only once per slot in suggestions', function () {
     $musicPlan2->celebration()->associate($celebration);
     $musicPlan2->save();
     $pivot2 = $musicPlan2->slots()->attach($slot, ['sequence' => 1]);
-    $pivotModel2 = \App\Models\MusicPlanSlotPlan::where('music_plan_id', $musicPlan2->id)
+    $pivotModel2 = MusicPlanSlotPlan::where('music_plan_id', $musicPlan2->id)
         ->where('music_plan_slot_id', $slot->id)
         ->first();
 
@@ -455,4 +457,96 @@ test('a low priority assignment for a distantly related celebration still keeps 
 
     expect($musics[0]['celebration_score'])->toBe(1);
     expect(collect($musics[0]['score_reasons'])->sum('points'))->toBe(1);
+});
+
+/**
+ * A celebration with another user's published plan that has one song in a custom slot.
+ *
+ * @return array{0: array<string, mixed>, 1: Music, 2: MusicPlan}
+ */
+function suggestFromCustomSlot(string $customSlotName, bool $isPrivate = false): array
+{
+    $criteria = ['name' => 'Custom Slot Celebration', 'season' => 1, 'week' => 2, 'day' => 0, 'readings_code' => 'ABC123', 'year_letter' => 'A', 'year_parity' => 'I'];
+    $plan = MusicPlan::factory()->create(['is_private' => $isPrivate]);
+    $plan->celebration()->associate(Celebration::factory()->create($criteria))->save();
+    $plan->slots()->attach($plan->createCustomSlot(['name' => $customSlotName]), ['sequence' => 1]);
+
+    $music = Music::factory()->create(['is_private' => false]);
+    MusicPlanSlotAssignment::factory()->create([
+        'music_plan_slot_plan_id' => $plan->slots()->withPivot('id')->first()->pivot->id,
+        'music_id' => $music->id,
+    ]);
+
+    return [$criteria, $music, $plan];
+}
+
+test('songs from another user\'s custom slot are suggested under the general slot with their label', function () {
+    MusicPlanSlot::factory()->create(['name' => 'Egyéb énekek/zeneművek', 'priority' => 1000]);
+    [$criteria, $music] = suggestFromCustomSlot('Balázs-áldás');
+
+    $component = Livewire::actingAs(User::factory()->create())->test('suggestions-content', ['criteria' => $criteria]);
+    $musics = $component->get('slotMusicMap')['Egyéb énekek/zeneművek']['musics'];
+
+    expect($musics)->toHaveCount(1)
+        ->and($musics[0]['music']->id)->toBe($music->id)
+        ->and($musics[0]['custom_slot'])->toBe('Balázs-áldás');
+    // The deferred island with the cards is only rendered by a follow-up request.
+    $component->call('$refresh')->assertSee('Balázs-áldás');
+});
+
+test('a custom slot named like a shared slot is suggested under the shared slot', function () {
+    MusicPlanSlot::factory()->create(['name' => 'Lábmosás', 'priority' => 65]);
+    [$criteria] = suggestFromCustomSlot(' lábmosás');
+
+    $map = Livewire::actingAs(User::factory()->create())->test('suggestions-content', ['criteria' => $criteria])->get('slotMusicMap');
+
+    expect(array_keys($map))->toBe(['Lábmosás'])
+        ->and($map['Lábmosás']['musics'][0]['custom_slot'])->toBeNull();
+});
+
+test('custom slots of another user\'s private plan are not suggested', function () {
+    [$criteria] = suggestFromCustomSlot('Balázs-áldás', isPrivate: true);
+
+    expect(Livewire::actingAs(User::factory()->create())->test('suggestions-content', ['criteria' => $criteria])->get('slotMusicMap'))
+        ->toBe([]);
+});
+
+test('adding a song from a custom slot reuses one custom slot in the own plan and never a shared one', function () {
+    [$criteria, $music] = suggestFromCustomSlot('Balázs-áldás');
+    $user = User::factory()->create();
+    $ownPlan = MusicPlan::factory()->create(['user_id' => $user->id]);
+
+    Livewire::actingAs($user)->test('suggestions-content', ['criteria' => $criteria, 'musicPlanId' => $ownPlan->id])
+        ->call('addMusicToMusicPlan', $music->id, 'Egyéb énekek/zeneművek', 'Balázs-áldás')
+        ->call('addMusicToMusicPlan', Music::factory()->create()->id, 'Egyéb énekek/zeneművek', 'Balázs-áldás');
+
+    expect($ownPlan->customSlots()->sole()->user_id)->toBe($user->id)
+        ->and($ownPlan->musicAssignments()->count())->toBe(2)
+        ->and(MusicPlanSlot::global()->where('name', 'Balázs-áldás')->exists())->toBeFalse();
+});
+
+test('an unknown slot name does not create a shared slot', function () {
+    [$criteria, $music] = suggestFromCustomSlot('Balázs-áldás');
+    $user = User::factory()->create();
+    $ownPlan = MusicPlan::factory()->create(['user_id' => $user->id]);
+
+    Livewire::actingAs($user)->test('suggestions-content', ['criteria' => $criteria, 'musicPlanId' => $ownPlan->id])
+        ->call('addMusicToMusicPlan', $music->id, 'Kitalált hely');
+
+    expect(MusicPlanSlot::global()->where('name', 'Kitalált hely')->exists())->toBeFalse()
+        ->and($ownPlan->customSlots()->sole()->name)->toBe('Kitalált hely');
+});
+
+test('a custom slot name cannot break out of the add button expression', function () {
+    [$criteria] = suggestFromCustomSlot("x'); alert('1");
+    $user = User::factory()->create();
+    $ownPlan = MusicPlan::factory()->create(['user_id' => $user->id]);
+
+    $html = html_entity_decode(Livewire::actingAs($user)
+        ->test('suggestions-content', ['criteria' => $criteria, 'musicPlanId' => $ownPlan->id])
+        ->call('$refresh')->html(), ENT_QUOTES);
+
+    preg_match('/wire:click="(addMusicToMusicPlan[^"]*)"/', $html, $button);
+
+    expect($button[1] ?? null)->not->toBeNull()->not->toContain("alert('1");
 });

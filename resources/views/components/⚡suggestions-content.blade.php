@@ -3,15 +3,23 @@
 use App\Facades\GenreContext;
 use App\Models\Celebration;
 use App\Models\MusicPlan;
+use App\Models\MusicPlanSlot;
 use App\Models\MusicPlanSlotAssignment;
+use App\Models\MusicPlanSlotPlan;
 use App\Services\CelebrationSearchService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Js;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
 new class extends Component
 {
+    /**
+     * The shared slot under which songs from the plans' own custom slots are suggested.
+     */
+    private const OTHER_SLOT_NAME = 'Egyéb énekek/zeneművek';
+
     /** @var array<string, mixed> */
     public array $criteria = [];
 
@@ -21,7 +29,7 @@ new class extends Component
     /** @var Collection<int, MusicPlan> */
     public Collection $musicPlans;
 
-    /** @var array<string, array<int, array{music: \App\Models\Music, celebration_score: int, music_sequence: int, popularity: int, collection_info: ?string, score_reasons: array<int, array{label: string, points: int}>}>> */
+    /** @var array<string, array<int, array{music: \App\Models\Music, celebration_score: int, music_sequence: int, popularity: int, collection_info: ?string, custom_slot: ?string, score_reasons: array<int, array{label: string, points: int}>}>> */
     public array $slotMusicMap = [];
 
     public string $activeTab = 'music';
@@ -99,7 +107,8 @@ new class extends Component
                 'celebration',
                 'musicAssignments.music' => fn($q) => $q->visibleTo($user),
                 'musicAssignments.music.collections' => fn($q) => $q->visibleTo($user),
-                'musicAssignments.musicPlanSlotPlan.musicPlanSlot' => fn($q) => $q->visibleToUser($user),
+                // Custom slots of a plan the user may see are part of that plan's content.
+                'musicAssignments.musicPlanSlotPlan.musicPlanSlot',
                 'musicAssignments.scopes',
                 'musicAssignments.flag',
             ]);
@@ -129,6 +138,10 @@ new class extends Component
      * Within a slot, musics are ordered by celebration relevance score, then by
      * popularity (how many distinct music plans contain the music), then by music_sequence.
      *
+     * Custom slots are not part of the shared structure: their songs are listed under the
+     * shared slot of the same name if there is one, otherwise under the general "other" slot,
+     * labelled with the custom slot's name.
+     *
      * @return array<string, array<int, array{music: \App\Models\Music, celebration_score: int, music_sequence: int, popularity: int, collection_info: ?string}>>
      */
     protected function aggregateMusicBySlot(): array
@@ -136,6 +149,7 @@ new class extends Component
         $slotMap = [];
         $genreId = GenreContext::getId();
         $service = app(CelebrationSearchService::class);
+        $sharedSlots = MusicPlanSlot::global()->get()->keyBy(fn (MusicPlanSlot $slot): string => $this->normalizeSlotName($slot->name));
 
         /** @var array<int, array<int, array{label: string, points: int}>> */
         $reasonsByCelebration = [];
@@ -187,23 +201,31 @@ new class extends Component
                 // must not inherit the full weight of the celebration match.
                 [$assignmentScore, $assignmentReasons] = $this->weighByAssignmentFlag($maxScore, $scoreReasons, $assignment);
 
-                $slotKey = $slot->id;
-                $slotName = $slot->name;
-                $priority = $slot->priority;
+                $customSlotName = null;
+                if ($slot->is_custom) {
+                    $sharedSlot = $sharedSlots->get($this->normalizeSlotName($slot->name));
+                    $customSlotName = $sharedSlot ? null : trim($slot->name);
+                    $slot = $sharedSlot ?? $sharedSlots->get($this->normalizeSlotName(self::OTHER_SLOT_NAME)) ?? $slot;
+                }
+
+                $slotName = $slot->is_custom ? self::OTHER_SLOT_NAME : $slot->name;
+                $priority = $slot->is_custom ? 1000 : $slot->priority;
 
                 // Use a composite key for sorting: priority + slot name
                 $sortKey = sprintf('%04d-%s', $priority, $slotName);
 
                 if (! isset($slotMap[$sortKey])) {
                     $slotMap[$sortKey] = [
+                        'name' => $slotName,
                         'slot' => $slot,
                         'musics' => [],
                         'music_ids' => [],
                     ];
                 }
 
-                $musicId = $music->id;
-                $existingIndex = $slotMap[$sortKey]['music_ids'][$musicId] ?? null;
+                // The same song may be suggested for several custom places, each with its own label.
+                $entryKey = $music->id.'|'.$this->normalizeSlotName($customSlotName ?? '');
+                $existingIndex = $slotMap[$sortKey]['music_ids'][$entryKey] ?? null;
 
                 if ($existingIndex !== null) {
                     // Duplicate music in same slot: track which plans use it for popularity,
@@ -227,7 +249,7 @@ new class extends Component
                     unset($existing);
                 } else {
                     // New music for this slot
-                    $slotMap[$sortKey]['music_ids'][$musicId] = count($slotMap[$sortKey]['musics']);
+                    $slotMap[$sortKey]['music_ids'][$entryKey] = count($slotMap[$sortKey]['musics']);
                     $slotMap[$sortKey]['musics'][] = [
                         'music' => $music,
                         'celebration_score' => $assignmentScore,
@@ -235,6 +257,7 @@ new class extends Component
                         'collection_info' => $collectionInfo,
                         'celebration' => $relatedCelebration,
                         'scope_label' => $assignment->scope_label,
+                        'custom_slot' => $customSlotName,
                         'score_reasons' => $assignmentReasons,
                         'plan_ids' => [$musicPlan->id => true],
                     ];
@@ -276,14 +299,18 @@ new class extends Component
         // Return map with slot name as key for easy display
         $result = [];
         foreach ($slotMap as $slotData) {
-            $slot = $slotData['slot'];
-            $result[$slot->name] = [
-                'slot' => $slot,
+            $result[$slotData['name']] = [
+                'slot' => $slotData['slot'],
                 'musics' => $slotData['musics'],
             ];
         }
 
         return $result;
+    }
+
+    private function normalizeSlotName(string $name): string
+    {
+        return mb_strtolower(trim($name));
     }
 
     /**
@@ -316,22 +343,31 @@ new class extends Component
 
     /**
      * Add music from suggestions to the music plan.
-     * Finds the appropriate slot by name or creates one if needed.
+     *
+     * A song from another plan's custom slot goes into a custom slot of the same name in
+     * this plan. The shared slots are centrally administered, so none is ever created here.
      */
-    public function addMusicToMusicPlan(int $musicId, string $slotName): void
+    public function addMusicToMusicPlan(int $musicId, string $slotName, ?string $customSlotName = null): void
     {
         if (! $this->musicPlanId) {
             return;
         }
 
-        $musicPlan = \App\Models\MusicPlan::findOrFail($this->musicPlanId);
+        $musicPlan = MusicPlan::findOrFail($this->musicPlanId);
         $this->authorize('update', $musicPlan);
 
-        // Find or create the slot
-        $slot = \App\Models\MusicPlanSlot::firstOrCreate(
-            ['name' => $slotName, 'is_custom' => false],
-            ['description' => null]
-        );
+        $sharedSlot = $customSlotName === null
+            ? MusicPlanSlot::global()->where('name', $slotName)->first()
+            : null;
+        $customSlotName = trim($customSlotName ?? $slotName);
+
+        if (! $sharedSlot && ($customSlotName === '' || mb_strlen($customSlotName) > 255)) {
+            return;
+        }
+
+        $slot = $sharedSlot
+            ?? $musicPlan->customSlots()->where('name', $customSlotName)->first()
+            ?? $musicPlan->createCustomSlot(['name' => $customSlotName]);
 
         // Check if slot is already attached to this plan
         $existingSlotPlan = DB::table('music_plan_slot_plan')
@@ -344,7 +380,14 @@ new class extends Component
         if ($existingSlotPlan) {
             $slotPlanId = $existingSlotPlan->id;
         } else {
-            $slotPlanId = $musicPlan->attachSlotAtPriorityPosition($slot)->id;
+            // A custom slot has no meaningful priority, so it goes to the end for the user to place.
+            $slotPlanId = $slot->is_custom
+                ? MusicPlanSlotPlan::create([
+                    'music_plan_id' => $musicPlan->id,
+                    'music_plan_slot_id' => $slot->id,
+                    'sequence' => ((int) MusicPlanSlotPlan::where('music_plan_id', $musicPlan->id)->max('sequence')) + 1,
+                ])->id
+                : $musicPlan->attachSlotAtPriorityPosition($slot)->id;
             $isNewSlot = true;
         }
 
@@ -369,7 +412,7 @@ new class extends Component
         $this->dispatch('slot-assignments-refreshed', pivotId: $slotPlanId);
 
         // Notify the editor for the status message (includes slotPlanId for parent).
-        $this->dispatch('music-added-from-suggestions', musicId: $musicId, slotName: $slotName, slotPlanId: $slotPlanId);
+        $this->dispatch('music-added-from-suggestions', musicId: $musicId, slotName: $slot->name, slotPlanId: $slotPlanId);
     }
 };
 ?>
@@ -442,13 +485,16 @@ new class extends Component
                             $collectionInfo = $musicItem['collection_info'];
                             $celebration = $musicItem['celebration'];
                             @endphp
-                            <div class="flex items-start gap-2" wire:key="slotMusicMap-{{ $slotName }}-{{ $music->id }}">
+                            <div class="flex items-start gap-2" wire:key="slotMusicMap-{{ $slotName }}-{{ $music->id }}-{{ $musicItem['custom_slot'] }}">
                                 <div class="flex-1 min-w-0">
+                                    @if($musicItem['custom_slot'])
+                                    <flux:badge size="sm" color="zinc" class="mb-1">{{ $musicItem['custom_slot'] }}</flux:badge>
+                                    @endif
                                     <livewire:music-card :music="$music" :score="$score" :scope_label="$musicItem['scope_label']" :score_reasons="$musicItem['score_reasons'] ?? []" :popularity="$musicItem['popularity'] ?? null" />
                                 </div>
                                 @if($musicPlanId)
                                 <flux:button
-                                    wire:click="addMusicToMusicPlan({{ $music->id }}, '{{ $slotName }}')"
+                                    wire:click="addMusicToMusicPlan({{ $music->id }}, {{ Js::from($slotName) }}, {{ Js::from($musicItem['custom_slot']) }})"
                                     wire:loading.attr="disabled"
                                     wire:loading.class="opacity-50 cursor-not-allowed"
                                     icon="plus"

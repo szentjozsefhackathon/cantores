@@ -261,7 +261,7 @@ test('copied published plan does not include private notes', function () {
     expect($copiedPlan->private_notes)->toBeNull();
 });
 
-test('copied published plan excludes custom slots', function () {
+test('copied published plan gets its own copy of the custom slots and their music', function () {
     $owner = User::factory()->create();
     $copier = User::factory()->create();
     $musicPlan = MusicPlan::factory()->create([
@@ -269,20 +269,23 @@ test('copied published plan excludes custom slots', function () {
         'is_private' => false,
     ]);
 
-    $customSlot = $musicPlan->createCustomSlot([
-        'name' => 'Custom Slot',
-        'description' => 'Test custom slot',
-    ]);
+    $customSlot = $musicPlan->createCustomSlot(['name' => 'Balázs-áldás']);
     $musicPlan->slots()->attach($customSlot, ['sequence' => 1]);
-
-    $globalSlot = MusicPlanSlot::factory()->create(['is_custom' => false]);
-    $musicPlan->slots()->attach($globalSlot, ['sequence' => 2]);
+    $music = Music::factory()->create(['is_private' => false]);
+    MusicPlanSlotAssignment::factory()->create([
+        'music_plan_slot_plan_id' => $musicPlan->slots()->withPivot('id')->first()->pivot->id,
+        'music_id' => $music->id,
+    ]);
 
     $this->actingAs($copier)->post(route('music-plans.copy', $musicPlan));
 
-    $copiedPlan = MusicPlan::where('user_id', $copier->id)->latest()->first();
-    expect($copiedPlan->slots()->count())->toBe(1);
-    expect($copiedPlan->slots()->first()->id)->toBe($globalSlot->id);
+    $copiedPlan = MusicPlan::where('user_id', $copier->id)->sole();
+    $copiedSlot = $copiedPlan->customSlots()->sole();
+
+    expect($copiedSlot->name)->toBe('Balázs-áldás')
+        ->and($copiedSlot->id)->not->toBe($customSlot->id)
+        ->and($copiedSlot->user_id)->toBe($copier->id)
+        ->and($copiedPlan->musicAssignments()->pluck('music_id')->all())->toBe([$music->id]);
 });
 
 test('copied published plan excludes private music', function () {
