@@ -85,12 +85,8 @@ class ScoreFileCipher
             return Crypt::decryptString($blob);
         }
 
-        $nonce = substr($blob, strlen(self::MAGIC), self::NONCE_BYTES);
-        $tag = substr($blob, strlen(self::MAGIC) + self::NONCE_BYTES, self::TAG_BYTES);
-        $ciphertext = substr($blob, self::OVERHEAD_BYTES);
-
         foreach ($this->keys() as $key) {
-            $plaintext = openssl_decrypt($ciphertext, self::CIPHER, $key, OPENSSL_RAW_DATA, $nonce, $tag);
+            $plaintext = $this->open($blob, $key);
 
             if ($plaintext !== false) {
                 return $plaintext;
@@ -98,6 +94,27 @@ class ScoreFileCipher
         }
 
         throw new RuntimeException('Score file could not be decrypted.');
+    }
+
+    /**
+     * Whether these bytes are in this class's envelope and open with the
+     * current key alone, so that no previous key is needed to read them.
+     */
+    public function isSealedWithCurrentKey(string $blob): bool
+    {
+        return $this->isOwnEnvelope($blob) && $this->open($blob, $this->keys()[0]) !== false;
+    }
+
+    private function open(string $blob, string $key): string|false
+    {
+        return openssl_decrypt(
+            substr($blob, self::OVERHEAD_BYTES),
+            self::CIPHER,
+            $key,
+            OPENSSL_RAW_DATA,
+            substr($blob, strlen(self::MAGIC), self::NONCE_BYTES),
+            substr($blob, strlen(self::MAGIC) + self::NONCE_BYTES, self::TAG_BYTES),
+        );
     }
 
     /**
