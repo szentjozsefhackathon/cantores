@@ -1,0 +1,28 @@
+name: Dependency audit
+
+# Fails when a locked package has a known vulnerability, so that one published
+# after the last push is still noticed. GitHub emails a failed scheduled run to
+# whoever last changed the schedule below.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: PHP packages
+      run: composer audit --locked --abandoned=report --no-interaction
+    - name: JavaScript packages
+      # Still worth knowing when the PHP packages have already failed the run.
+      if: ${{ !cancelled() }}
+      run: npm audit --package-lock-only --audit-level=moderate
