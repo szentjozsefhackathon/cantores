@@ -140,6 +140,17 @@ it('puts a page linked from several songs on the one with the same title', funct
     expect(Score::whereBelongsTo($user)->distinct()->pluck('music_id')->all())->toBe([$music->id]);
 });
 
+it('finds a song linked to the page outside the seasons', function () {
+    Storage::fake();
+    $user = User::factory()->create();
+    $music = linkedSong();
+    MusicUrl::whereBelongsTo($music)->sole()->update(['url' => 'https://nepenektar.hu/enek/20/ebredj-ember']);
+
+    importNepenektarScores($user)->assertSuccessful();
+
+    expect(Score::whereBelongsTo($music)->count())->toBe(2);
+});
+
 it('saves nothing for an unknown song or on a dry run', function (array $overrides, array $options, string $output) {
     Storage::fake();
     $user = User::factory()->create();
@@ -189,7 +200,7 @@ it('leaves a score as it is unless it is asked to complete a part of the same tu
     Storage::fake();
     $user = User::factory()->create();
     $score = Score::factory()->for($user)->for(linkedSong())->create(['format' => 'abc', 'content' => $content]);
-    $tune = ['format' => 'abc', 'content' => "K:F\nDAGA cdcB |\nw: a\nFAGF ECDD |]", 'variation' => null, 'public_preview' => true, 'incipit' => null];
+    $tune = ['format' => 'abc', 'content' => "K:F\nDAGA cdcB |\nw: a\nFAGF ECDD |]\nw: b", 'variation' => null, 'public_preview' => true, 'incipit' => null];
 
     importNepenektarScores($user, ['scores' => [$tune]], $options)->assertSuccessful();
 
@@ -200,5 +211,6 @@ it('leaves a score as it is unless it is asked to complete a part of the same tu
     'dry run' => ["K:F\nDAGA cdcB |\nw: a", ['--complete' => true, '--dry-run' => true]],
     'another tune' => ["K:F\nGGAG FEDC |\nw: a", ['--complete' => true]],
     'too short to tell' => ["K:F\nDAG |\nw: a", ['--complete' => true]],
+    'all the words, without the psalm tone after them' => ["K:F\nDAGA cdcB |\nw: a b", ['--complete' => true]],
     'whole without its last note' => ["K:F\nDAGA cdcB | FAGF ECD |]\nw: a", ['--complete' => true]],
 ]);

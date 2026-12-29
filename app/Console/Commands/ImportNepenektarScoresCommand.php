@@ -27,6 +27,9 @@ class ImportNepenektarScoresCommand extends Command
 {
     private const BASE_URL = 'https://nepenektar.hu/idoszak/';
 
+    /** The same page outside the seasons, followed by its id and the last part of the seasonal link. */
+    private const SONG_URL = 'https://nepenektar.hu/enek/';
+
     /** How many letters of the sung text have to agree for two scores to count as the same tune. */
     private const SAME_TEXT_LETTERS = 14;
 
@@ -136,13 +139,20 @@ class ImportNepenektarScoresCommand extends Command
      */
     private function resolveMusic(array $entry): ?Music
     {
-        $urls = array_map(fn (string $link): string => self::BASE_URL.$link, $entry['links']);
+        return $this->musicLinkedTo(array_map(fn (string $link): string => self::BASE_URL.$link, $entry['links']), $entry['title'])
+            ?? $this->musicLinkedTo(array_map(fn (string $link): string => self::SONG_URL.$entry['id'].'/'.basename($link), $entry['links']), $entry['title']);
+    }
 
+    /**
+     * @param  list<string>  $urls
+     */
+    private function musicLinkedTo(array $urls, string $title): ?Music
+    {
         return Music::query()
             ->whereIn('id', MusicUrl::query()->whereIn('url', $urls)->select('music_id'))
             ->orderBy('id')
             ->get()
-            ->sortByDesc(fn (Music $music): int => similar_text($this->letters($music->title), $this->letters($entry['title'])))
+            ->sortByDesc(fn (Music $music): int => similar_text($this->letters($music->title), $this->letters($title)))
             ->first();
     }
 
@@ -191,7 +201,7 @@ class ImportNepenektarScoresCommand extends Command
         foreach ($entry['scores'] as $item) {
             $score = $item['format'] === ScoreFormat::ChordPro->value
                 ? null
-                : $existing->first(fn (Score $score): bool => $this->isPartOf($score, $item['content']));
+                : $existing->first(fn (Score $score): bool => $this->isPartOf($score, $item));
 
             if ($score === null) {
                 continue;
@@ -221,15 +231,24 @@ class ImportNepenektarScoresCommand extends Command
 
     /**
      * Whether the score holds a stretch of this tune and clearly not all of it.
+     *
+     * @param  array{format: string, content: string}  $item
      */
-    private function isPartOf(Score $score, string $tune): bool
+    private function isPartOf(Score $score, array $item): bool
     {
         if ($score->content === null || ! in_array($score->format, [ScoreFormat::Abc, ScoreFormat::Aretino], true)) {
             return false;
         }
 
+        // With all the words there, only something wordless could be added, such as an alleluia's empty psalm tone.
+        $words = strlen($this->words($score->format->value, $score->content));
+
+        if ($words > 0 && $words >= strlen($this->words($item['format'], $item['content']))) {
+            return false;
+        }
+
         $part = $this->melody($score->content);
-        $whole = $this->melody($tune);
+        $whole = $this->melody($item['content']);
         $length = strlen($part);
 
         if ($length < self::FEWEST_NOTES || $length > 0.85 * strlen($whole)) {
@@ -237,7 +256,7 @@ class ImportNepenektarScoresCommand extends Command
         }
 
         // The part may have a repeat written out that the whole tune has as a sign.
-        foreach ([$whole, $this->melody($tune, unfoldRepeats: true)] as $melody) {
+        foreach ([$whole, $this->melody($item['content'], unfoldRepeats: true)] as $melody) {
             if (str_contains($melody, $part) || levenshtein(substr($melody, 0, $length), $part) <= ceil($length / 8)) {
                 return true;
             }
