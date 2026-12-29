@@ -2,7 +2,7 @@ name: creshu-prod
 
 services:
   traefik:
-    image: traefik:v3.6
+    image: traefik:v3.8
     restart: unless-stopped
     mem_limit: 192m
     env_file:
@@ -40,6 +40,10 @@ services:
       # refused too: the DNS record in Cloudflare must stay an A record, or the
       # bridge would have to be given IPv6 first.
       - --entrypoints.websecure.http.middlewares=cloudflare-only@file
+      # PHP reads X_Forwarded_For and X-Forwarded-For as the same variable, but
+      # Traefik only checks the dashed name. Drop every such lookalike, or a
+      # visitor could use one to pass off an address that is not theirs.
+      - --entrypoints.websecure.http.aliasHeadersStrategy=delete
       - --providers.file.filename=/etc/traefik/tls.yml
     ports:
       - "80:80"
