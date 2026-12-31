@@ -143,6 +143,12 @@ for path in /up / /login; do
     expect "GET $path is 200" "200" "$CODE"
 done
 
+# Author and collection pictures are served through the public/storage symlink,
+# which is gitignored and so has to be made by the Dockerfile.
+"${DC[@]}" exec -T app sh -c 'mkdir -p storage/app/public && echo smoke > storage/app/public/smoke.txt' >/dev/null 2>&1
+BODY=$(curl -sS --max-time 30 "$BASE/storage/smoke.txt" 2>/dev/null | head -c 100)
+expect "files on the public disk are served under /storage" "smoke" "$BODY"
+
 HEADERS=$(curl -sS -D- -o /dev/null --max-time 30 "$BASE/up" 2>/dev/null)
 
 # frame-ancestors 'none' was a security control on the Apache vhost that went

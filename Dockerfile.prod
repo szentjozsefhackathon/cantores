@@ -134,6 +134,12 @@ RUN --mount=type=secret,id=github_token \
 # at build time rather than on a Sunday morning.
 RUN cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/frankenphp-worker.php
 
+# What `php artisan storage:link` makes, for the author and collection pictures
+# on the public disk. public/storage is gitignored, so an image built from a clean
+# checkout has none unless it is made here; -n replaces one copied from a working
+# tree instead of linking inside it.
+RUN ln -sfn /var/www/html/storage/app/public public/storage
+
 # Overlay built assets from node stage
 COPY --from=node /app/public/build ./public/build
 
