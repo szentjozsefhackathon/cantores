@@ -1,16 +1,20 @@
 <?php
 
+use App\Models\Booklet;
 use App\Models\Genre;
 use App\Models\Music;
 use App\Models\MusicPlan;
 use App\Models\MusicPlanSlot;
 use App\Models\MusicPlanSlotAssignment;
+use App\Models\Projection;
+use App\Models\Score;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
-uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
+uses(RefreshDatabase::class);
 
 function attachAssignment(MusicPlan $plan, MusicPlanSlot $slot, Music $music): MusicPlanSlotAssignment
 {
@@ -45,6 +49,28 @@ test('extended card renders the plan slot, music and assignment count', function
         ->assertSee('Téged Isten dicsérünk');
 });
 
+test('each music on the card links to its own page', function () {
+    $owner = User::factory()->create();
+    $plan = MusicPlan::factory()->create(['user_id' => $owner->id, 'is_private' => false]);
+    $music = Music::factory()->create(['user_id' => $owner->id, 'is_private' => false]);
+
+    attachAssignment($plan, MusicPlanSlot::factory()->create(), $music);
+
+    Livewire::test('music-plan-card-extended', ['musicPlan' => $plan])
+        ->assertSeeHtml('href="'.route('music-view', $music).'"');
+});
+
+test('a private music the viewer may not open is not linked', function () {
+    $owner = User::factory()->create();
+    $plan = MusicPlan::factory()->create(['user_id' => $owner->id, 'is_private' => false]);
+    $music = Music::factory()->create(['user_id' => $owner->id, 'is_private' => true]);
+
+    attachAssignment($plan, MusicPlanSlot::factory()->create(), $music);
+
+    Livewire::test('music-plan-card-extended', ['musicPlan' => $plan])
+        ->assertDontSeeHtml('href="'.route('music-view', $music).'"');
+});
+
 test('assignment count reflects loaded data without a separate query on render', function () {
     $owner = User::factory()->create();
     $plan = MusicPlan::factory()->create(['user_id' => $owner->id]);
@@ -64,7 +90,7 @@ test('card eager loads scores so incipit lookups do not scale per music', functi
 
     foreach (range(1, 4) as $i) {
         $music = Music::factory()->create(['user_id' => $owner->id]);
-        \App\Models\Score::factory()->create([
+        Score::factory()->create([
             'user_id' => $owner->id,
             'music_id' => $music->id,
             'public_preview' => true,
@@ -121,7 +147,7 @@ test('card offers booklet creation to the owner when asked for booklet actions',
 test('card links to an existing booklet of the plan', function () {
     $owner = User::factory()->create();
     $plan = MusicPlan::factory()->create(['user_id' => $owner->id]);
-    $booklet = \App\Models\Booklet::factory()->create([
+    $booklet = Booklet::factory()->create([
         'user_id' => $owner->id,
         'music_plan_id' => $plan->id,
     ]);
@@ -160,7 +186,7 @@ test('booklet buttons on the card are square icon buttons at the same size as th
 test('the create-projection button wears a plus icon the open-projection one does not', function () {
     $owner = User::factory()->create();
     $plan = MusicPlan::factory()->create(['user_id' => $owner->id]);
-    \App\Models\Projection::factory()->create([
+    Projection::factory()->create([
         'user_id' => $owner->id,
         'music_plan_id' => $plan->id,
     ]);

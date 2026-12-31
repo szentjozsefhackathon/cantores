@@ -185,7 +185,11 @@ new class extends Component
                                         <flux:badge color="zinc" size="sm" class="mb-0.5">{{ $assignment['scope_label'] }}</flux:badge>
                                         @endif
                                         <div class="text-gray-700 dark:text-gray-300 font-medium truncate">
+                                            @can('view', $assignment['music'])
+                                            <a href="{{ route('music-view', $assignment['music']) }}" target="_blank" class="hover:underline" title="{{ $assignment['music']->title }}">{{ $assignment['music']->title }}</a>
+                                            @else
                                             {{ $assignment['music']->title }}
+                                            @endcan
                                         </div>
                                         @if($assignment['music']->subtitle)
                                         <div class="text-gray-600 dark:text-gray-400 line-clamp-1">
